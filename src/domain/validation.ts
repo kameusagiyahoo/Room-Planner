@@ -1,4 +1,5 @@
 import type {Floor,HouseProject,Point} from './model';
+import {validateReferenceImage} from './referenceImage';
 import {distance,polygonArea,roomPolygon,wallPoints} from './geometry';
 import {furnitureClearances} from './clearance';
 import {routeForStair,traversableRoute} from './stairWalking';
@@ -41,6 +42,10 @@ function roomOverlap(a:Point[],b:Point[]):boolean{
 }
 export function validateFloor(floor:Floor):Issue[]{
   const issues:Issue[]=[];
+  if(floor.referenceImage){
+    const message=validateReferenceImage(floor.referenceImage);
+    if(message)issues.push({severity:'error',message:'下敷き画像: '+message});
+  }
   const wallMap=new Map(floor.walls.map(w=>[w.id,w]));
   const ids=new Set<string>();
   for(const obj of [...floor.vertices,...floor.walls,...floor.rooms,...floor.openings,...floor.furniture]){

@@ -14,10 +14,16 @@ export type Furniture = {
   width: number; depth: number; height: number; rotation: number;
 };
 export type Stair={id:string;x:number;y:number;width:number;run:number;rotation:number;toFloorId:string};
+/** Inline, compressed reference image; dimensions/positions are metres in the plan coordinate system. */
+export type PlanReference={
+  dataUrl:string;pixelWidth:number;pixelHeight:number;
+  x:number;y:number;width:number;height:number;
+  opacity:number;visible:boolean;
+};
 export type Floor = {
   id: string; name: string; elevation: number; ceilingHeight: number;
   vertices: Vertex[]; walls: Wall[]; rooms: Room[];
-  openings: Opening[]; furniture: Furniture[]; stairs?: Stair[];
+  openings: Opening[]; furniture: Furniture[]; stairs?: Stair[]; referenceImage?: PlanReference;
 };
 export type HouseProject = {
   schemaVersion: typeof SCHEMA_VERSION; id: string; name: string;
