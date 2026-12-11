@@ -1,6 +1,6 @@
 import type {DrawTool} from './PlanEditor';
 
-type MobilePanel='project'|'floors'|'tools'|'check';
+type MobilePanel='project'|'floors'|'tools'|'check'|'reference';
 type Props={
   view:'2d'|'3d'|'split';tool:DrawTool;floorName:string;selectedName?:string;
   onSelectTool:(tool:DrawTool)=>void;
@@ -30,6 +30,7 @@ export function MobileDock({view,tool,floorName,selectedName,onSelectTool,onView
     <div className="mobile-dock-sub">
       <button onClick={()=>onOpenPanel('floors')} aria-label="階を選ぶ">階：{floorName}</button>
       <button onClick={()=>onOpenPanel('project')}>保存・管理</button>
+      <button onClick={()=>onOpenPanel('reference')}>下絵</button>
       <button onClick={()=>onOpenPanel('check')}>検証</button>
       <button onClick={onUndo} disabled={!canUndo} aria-label="元に戻す">↶</button>
       <button onClick={onRedo} disabled={!canRedo} aria-label="やり直し">↷</button>

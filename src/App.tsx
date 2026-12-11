@@ -5,6 +5,8 @@ import type { DrawTool } from './components/PlanEditor';
 import { BuildingViewer3D } from './components/BuildingViewer3D';
 import { MobileDock } from './components/MobileDock';
 import { NudgePad } from './components/NudgePad';
+import {createPlanReference,compressReferenceFile,calibrateReference,resizeReferenceWidth,
+  referenceContains} from './domain/referenceImage';
 import {rectangularRoomBounds,resizableRoomEdges,resizeRoomEdge,resizeFurnitureCorner} from './domain/resize';
 import type {RoomEdge,FurnitureCorner} from './domain/resize';
 import {sharedPartitionForWall,moveSharedPartition} from './domain/sharedPartition';
@@ -26,7 +28,7 @@ import { loadRemote, saveRemote } from './storage/github';
 import type { GitHubTarget } from './storage/github';
 
 type ViewMode='2d'|'3d'|'split';
-type MobilePanel='project'|'floors'|'tools'|'check'|null;
+type MobilePanel='project'|'floors'|'tools'|'check'|'reference'|null;
 type RemoteMeta={key:string;sha:string};
 const clone=(p:HouseProject)=>structuredClone(p);
 const remoteKey=(t:GitHubTarget,id:string)=>[t.owner,t.repo,t.branch,id].join('/');
@@ -52,6 +54,8 @@ export default function App(){
   const [selectedStair,setSelectedStair]=useState<string|null>(null);
   const [stairTarget,setStairTarget]=useState<string>('');
   const [measurePoints,setMeasurePoints]=useState<Point[]>([]);
+  const [calibrationPoints,setCalibrationPoints]=useState<Point[]>([]);
+  const [actualDistance,setActualDistance]=useState(3);
   const [status,setStatus]=useState('サンプルを読み込みました');
   const [draftStatus,setDraftStatus]=useState<'保存中'|'一時保存済み'|'未保存'>('未保存');
   const [target,setTarget]=useState<GitHubTarget>({owner:'kameusagiyahoo',repo:'Room-Planner-Data',branch:'main',token:''});
@@ -269,7 +273,7 @@ export default function App(){
   };
   const switchFloor=(id:string)=>{
     setActiveFloorId(id);setSelectedRoom(null);setSelectedWall(null);setSelectedOpening(null);
-    setSelectedFurniture(null);setSelectedStair(null);setSelectedVertex(null);setMeasurePoints([]);setMobilePanel(null);
+    setSelectedFurniture(null);setSelectedStair(null);setSelectedVertex(null);setMeasurePoints([]);setCalibrationPoints([]);setTool('select');setMobilePanel(null);
   };
   const addFloor=()=>{
     const f=emptyFloor((project.floors.length+1)+'階');
@@ -301,6 +305,74 @@ export default function App(){
     setActiveFloorId(p.floors[0].id);selectRoom(null);setSelectedStair(null);setMeasurePoints([]);
     setRemoteMeta(null);setRemoteId(p.id);setTool('select');setView('2d');setMobilePanel(null);
   };
+  const importReference=async(e:ChangeEvent<HTMLInputElement>)=>{
+    const file=e.target.files?.[0];e.target.value='';if(!file)return;
+    const floorId=floor.id;
+    setBusy(true);
+    try{
+      const compressed=await compressReferenceFile(file);
+      const bounds=getBounds(floor);
+      const reference=createPlanReference(compressed.dataUrl,compressed.width,compressed.height,bounds);
+      edit(next=>{
+        const destination=next.floors.find(f=>f.id===floorId);
+        if(!destination)throw Error('画像の読み込み先の階がなくなりました');
+        destination.referenceImage=reference;
+      },'下絵を読み込みました。実寸を合わせる2点を指定してください');
+      setCalibrationPoints([]);setTool('calibrate');setView('2d');setMobilePanel(null);
+    }catch(error){setStatus('画像読み込み失敗: '+(error instanceof Error?error.message:String(error)));}
+    finally{setBusy(false);}
+  };
+  const updateReference=(patch:Partial<NonNullable<typeof floor.referenceImage>>)=>edit(next=>{
+    const image=next.floors[activeFloorIndex].referenceImage;
+    if(!image)throw Error('下絵がありません');
+    Object.assign(image,patch);
+  },'下絵の表示を更新しました');
+  const changeReferenceWidth=(width:number)=>{
+    const reference=floor.referenceImage;if(!reference)return;
+    try{
+      const updated=resizeReferenceWidth(reference,width);
+      updateReference({width:updated.width,height:updated.height});
+    }catch(error){setStatus(error instanceof Error?error.message:String(error));}
+  };
+  const beginCalibration=()=>{
+    if(!floor.referenceImage){setStatus('先に下絵画像を読み込んでください');return;}
+    setCalibrationPoints([]);setTool('calibrate');setView('2d');setMobilePanel(null);
+    setStatus('画像内で距離が分かっている2点を順番にタップしてください');
+  };
+  const calibrationPoint=(p:Point)=>{
+    const image=floor.referenceImage;
+    if(!image||!referenceContains(image,p)){
+      setStatus('画像の内側をタップしてください');return;
+    }
+    if(calibrationPoints.length===1){
+      if(Math.hypot(p.x-calibrationPoints[0].x,p.y-calibrationPoints[0].y)<.05){
+        setStatus('2点を離して指定してください');return;
+      }
+      setCalibrationPoints([calibrationPoints[0],p]);
+      setTool('select');setMobilePanel('reference');
+      setStatus('2点を指定しました。実際の距離を入力して縮尺を確定してください');
+    }else{
+      setCalibrationPoints([p]);
+      setStatus('1点目を指定しました。もう一方をタップしてください');
+    }
+  };
+  const applyCalibration=()=>{
+    if(!floor.referenceImage||calibrationPoints.length!==2){
+      setStatus('画像の2点を選択してください');return;
+    }
+    try{
+      const updated=calibrateReference(floor.referenceImage,calibrationPoints[0],
+        calibrationPoints[1],actualDistance);
+      edit(next=>{
+        next.floors[activeFloorIndex].referenceImage=updated;
+      },'下絵の縮尺を実寸'+actualDistance+'mに合わせました');
+      setCalibrationPoints([]);
+    }catch(error){setStatus('縮尺合わせ失敗: '+(error instanceof Error?error.message:String(error)));}
+  };
+  const removeReference=()=>edit(next=>{
+    delete next.floors[activeFloorIndex].referenceImage;
+    setCalibrationPoints([]);setTool('select');
+  },'下絵を削除しました');
   const selectTool=(next:DrawTool)=>{
     setTool(next);setView('2d');
     setMobilePanel(next==='furniture'||next==='stairs'?'tools':null);
@@ -322,7 +394,7 @@ export default function App(){
     {mobilePanel&&<button type="button" className="mobile-scrim" onClick={()=>setMobilePanel(null)} aria-label="背景をタップして閉じる"/>}
     <div className="layout">
       <aside className="controls" aria-label="設定・編集パネル">
-        <div className="mobile-sheet-heading"><strong>{mobilePanel==='floors'?'階の設定':mobilePanel==='project'?'プロジェクト':mobilePanel==='check'?'検証':'道具・詳細設定'}</strong>
+        <div className="mobile-sheet-heading"><strong>{mobilePanel==='floors'?'階の設定':mobilePanel==='project'?'プロジェクト':mobilePanel==='check'?'検証':mobilePanel==='reference'?'下絵・縮尺の設定':'道具・詳細設定'}</strong>
           <button onClick={()=>setMobilePanel(null)} aria-label="パネルを閉じる">閉じる ×</button></div>
         <div className="mobile-check-panel">
           <h2>干渉・整合性</h2>
@@ -351,6 +423,54 @@ export default function App(){
           <div className="actions"><button onClick={addFloor}>階を追加</button>
             <button onClick={removeFloor} disabled={project.floors.length<=1}>現在の階を削除</button></div>
           <small>各階の間取り・家具・ドア・窓を個別編集。階段を歩いて昇降するには、上下階に階段を収める部屋と踊り場が必要です。</small>
+        </section>
+        <section className="panel panel-reference">
+          <h2>間取り画像の下敷き</h2>
+          <label className="file-button reference-file-label">
+            <span>PNG・JPEG・WebP画像を読み込む</span>
+            <input data-testid="reference-upload" type="file" accept="image/png,image/jpeg,image/webp"
+              disabled={busy} onChange={importReference}/>
+          </label>
+          <small>画像は端末内で最大1600pxに圧縮します。PDFは画像に変換してから読み込んでください。
+            読み込んだ画像はプロジェクトJSONにも含まれます。GitHubへ保存する場合は画像も送信されます。</small>
+          {floor.referenceImage&&<>
+            <div className="reference-controls">
+              <label className="reference-checkbox"><input type="checkbox" checked={floor.referenceImage.visible}
+                onChange={e=>updateReference({visible:e.target.checked})}/> 下絵を表示する</label>
+              <label>下絵の透明度
+                <select value={floor.referenceImage.opacity}
+                  onChange={e=>updateReference({opacity:Number(e.target.value)})}>
+                  {[.2,.4,.6,.8,1].map(n=><option value={n} key={n}>{Math.round(n*100)}%</option>)}
+                </select>
+              </label>
+              <label>画像の幅 (m)
+                <input type="number" min=".1" max="300" step=".1" value={Number(floor.referenceImage.width.toFixed(3))}
+                  onChange={e=>changeReferenceWidth(Number(e.target.value))}/>
+              </label>
+              <div className="dimension-fields">
+                <label>X座標 (m)<input type="number" step=".1" value={floor.referenceImage.x}
+                  onChange={e=>updateReference({x:Number(e.target.value)})}/></label>
+                <label>Y座標 (m)<input type="number" step=".1" value={floor.referenceImage.y}
+                  onChange={e=>updateReference({y:Number(e.target.value)})}/></label>
+              </div>
+              <div className="reference-calibration">
+                <strong>2点で実寸に合わせる</strong>
+                <p>画像に記載されている寸法など、実際の距離が分かる2点を指定します。</p>
+                <button type="button" onClick={beginCalibration}>図面上で2点を選ぶ</button>
+                {calibrationPoints.length>0&&<p data-testid="calibration-progress">
+                  指定済み：{calibrationPoints.length}/2点</p>}
+                {calibrationPoints.length===2&&<>
+                  <label>2点間の実際の距離 (m)
+                    <input data-testid="reference-distance" type="number" min=".1" max="100" step=".1"
+                      value={actualDistance} onChange={e=>setActualDistance(Number(e.target.value))}/>
+                  </label>
+                  <button className="primary" onClick={applyCalibration}>この距離で縮尺を確定</button>
+                </>}
+              </div>
+              <button type="button" className="reference-remove" onClick={removeReference}>下絵を削除する</button>
+            </div>
+          </>}
+          {!floor.referenceImage&&<small>まず画像を読み込むと、2D図面に重ねて表示できます。</small>}
         </section>
         <section className="panel panel-tools">
           <h2>2D編集</h2>
@@ -517,7 +637,8 @@ export default function App(){
           measurePoints={measurePoints} onMeasurePoint={addMeasurePoint} selectedRoom={selectedRoom} selectedWall={selectedWall} selectedOpening={selectedOpening} selectedFurniture={selectedFurniture} selectedStair={selectedStair} selectedVertex={selectedVertex}
           onSelectRoom={selectRoom} onSelectWall={selectWall} onSelectOpening={selectOpening} onSelectFurniture={selectFurniture} onSelectStair={selectStair} onSelectVertex={selectVertex}
           onAddRoom={addRoom} onMoveVertex={moveVertex} onAddOpening={addDoorOrWindow} onMoveOpening={repositionOpening} onAddStair={placeStair} onMoveStair={moveStair} onAddFurniture={place} onMoveFurniture={moveFurniture}
-          onResizeFurniture={resizeFurniture} onResizeRoom={resizeRoom} onMoveSharedWall={shiftSharedWall}/></div></section>}
+          onResizeFurniture={resizeFurniture} onResizeRoom={resizeRoom} onMoveSharedWall={shiftSharedWall}
+          calibrationPoints={calibrationPoints} onCalibrationPoint={calibrationPoint}/></div></section>}
         {view!=='2d'&&<section className="view-pane"><h2>3D表示 <span>{floor.name} / 俯瞰 / 衝突判定付き歩行</span></h2>
           <div className="view-body"><BuildingViewer3D project={project} activeFloorId={floor.id} onFloorChange={switchFloor}/></div></section>}
       </main>

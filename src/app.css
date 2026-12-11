@@ -148,3 +148,18 @@
     box-shadow:0 3px 12px #142c4d29;pointer-events:none;
   }
 }
+
+/* Per-floor reference plan import and calibration. */
+.reference-file-label{width:100%;margin:8px 0;min-height:44px;font-weight:700;background:#e7f2fb;border-color:#9bc6e5}
+.reference-controls{border-top:1px solid #dfe7ef;margin-top:14px;padding-top:8px;display:grid;gap:8px}
+.reference-controls label{margin:3px 0}
+.reference-checkbox{display:flex;align-items:center;gap:9px}
+.reference-checkbox input{width:20px;height:20px;margin:0}
+.reference-calibration{padding:12px;background:#f1f7fc;border:1px solid #ccdfea;border-radius:10px;display:grid;gap:8px}
+.reference-calibration>p{font-size:12px;margin:0}
+.reference-calibration>button{min-height:44px}
+.reference-remove{margin-top:10px;color:#a52b35;border-color:#d6a6a9}
+@media(max-width:730px){
+  .mobile-sheet-reference .panel-reference{display:block}
+  .mobile-dock-sub>button{padding-inline:7px}
+}

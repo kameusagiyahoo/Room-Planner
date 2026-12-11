@@ -18,7 +18,8 @@
 - [x] Stair placement, 2D tread symbols, editable dimensions and linked floor switch
 - [x] Continuous first-person stair ascent/descent, cutout in the upper floor surface and reserved stairwell collision
 - [ ] Advanced stair geometry: turning flights, multi-flight landings, accurate handrails and vertical body collisions
-- [ ] Real floorplan sample and trace/calibration workflow
+- [x] Per-floor floorplan image underlay, compressed portable image data, two-point real-distance calibration, opacity and visibility
+- [ ] PDF floorplan import, image rotation and visual trace quality enhancements
 - [x] Mobile screen layout: full-height drawing area, bottom action dock and contextual settings sheet
 - [x] SVG view pinch-to-zoom, one-finger pan in select mode, wheel zoom and explicit zoom controls
 - [x] Configurable grid snapping, coordinate nudges and selected-vertex editing
