@@ -300,7 +300,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y}
           stroke={selectedWall===w.id?'#1b8ccc':'#314b62'} strokeWidth={w.thickness} strokeLinecap="square"/>
         <line data-wall-id={w.id} x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y}
-          stroke="transparent" strokeWidth={Math.max(.30,Math.min(.80,30/Math.max(scaleOfSvg(),1)))} pointerEvents="stroke"/>
+          stroke="transparent" strokeWidth={Math.max(.30,Math.min(.80,30/Math.max(screenScale,1)))} pointerEvents="stroke"/>
       </g>;
     })}
     {floor.openings.map(o=>{

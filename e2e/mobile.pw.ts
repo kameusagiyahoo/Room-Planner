@@ -10,7 +10,7 @@ async function openJunctionDemo(page:import('@playwright/test').Page){
 }
 
 test('full-height mobile canvas and accessible settings sheet',async({page})=>{
-  await page.goto('/');
+  await page.goto('./');
   const canvas=page.locator('.plan-svg');
   await expect(canvas).toBeVisible();
   await expect(page.getByRole('navigation',{name:'スマホ用編集メニュー'})).toBeVisible();
@@ -28,7 +28,7 @@ test('full-height mobile canvas and accessible settings sheet',async({page})=>{
 });
 
 test('selected room opens contextual details without covering the plan',async({page})=>{
-  await page.goto('/');
+  await page.goto('./');
   await openJunctionDemo(page);
   await page.locator('.plan-svg polygon').first().click();
   await expect(page.locator('[data-move-partition]')).toHaveCount(1);
@@ -40,7 +40,7 @@ test('selected room opens contextual details without covering the plan',async({p
 });
 
 test('zoom controls update the drawing and do not affect room data',async({page})=>{
-  await page.goto('/');
+  await page.goto('./');
   await openJunctionDemo(page);
   const canvas=page.locator('.plan-svg');
   const initial=await canvas.getAttribute('viewBox');
@@ -53,7 +53,7 @@ test('zoom controls update the drawing and do not affect room data',async({page}
 });
 
 test('shared wall drag updates room dimensions and undo / redo restores them',async({page})=>{
-  await page.goto('/');
+  await page.goto('./');
   await openJunctionDemo(page);
   const canvas=page.locator('.plan-svg');
   const area=async()=>canvas.locator('text').allTextContents().then(items=>items.find(t=>t.includes('㎡')));
@@ -78,7 +78,7 @@ test('shared wall drag updates room dimensions and undo / redo restores them',as
 
 test('two-finger pinch zoom is not interpreted as placing an item',async({page,browserName})=>{
   test.skip(browserName!=='chromium','Raw touch injection is verified with Chromium mobile emulation');
-  await page.goto('/');
+  await page.goto('./');
   await openJunctionDemo(page);
   await page.locator('.mobile-dock').getByRole('button',{name:'家具'}).click();
   // Furniture tool displays a settings sheet; close it to expose the canvas.
