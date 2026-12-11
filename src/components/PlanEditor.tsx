@@ -290,8 +290,8 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
       const cx=poly.reduce((s,p)=>s+p.x,0)/poly.length,cy=poly.reduce((s,p)=>s+p.y,0)/poly.length;
       return <g key={room.id}>
         <polygon points={poly.map(p=>p.x+','+p.y).join(' ')} fill={selectedRoom===room.id?'#b4ddf0':'#dfebf2'} fillOpacity=".8"/>
-        <text x={cx} y={cy-.15} textAnchor="middle" fontSize=".24" fontWeight="700" fill="#1e3549">{room.name}</text>
-        <text x={cx} y={cy+.18} textAnchor="middle" fontSize=".2" fill="#415e73">{area.toFixed(2)}㎡ / {(area/1.62).toFixed(1)}帖</text>
+        <text x={cx} y={cy-.15} textAnchor="middle" fontSize=".24" fontWeight="700" fill="#1e3549" pointerEvents="none">{room.name}</text>
+        <text x={cx} y={cy+.18} textAnchor="middle" fontSize=".2" fill="#415e73" pointerEvents="none">{area.toFixed(2)}㎡ / {(area/1.62).toFixed(1)}帖</text>
       </g>;
     })}
     {floor.walls.map(w=>{

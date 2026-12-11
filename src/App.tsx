@@ -319,7 +319,7 @@ export default function App(){
       <button className="split-button" onClick={()=>setView('split')} aria-pressed={view==='split'}>分割</button>
       <button className="mobile-undo" onClick={undo} disabled={!history.current.length} aria-label="元に戻す">↶</button></div>
     </header>
-    {mobilePanel&&<button type="button" className="mobile-scrim" onClick={()=>setMobilePanel(null)} aria-label="編集パネルを閉じる"/>}
+    {mobilePanel&&<button type="button" className="mobile-scrim" onClick={()=>setMobilePanel(null)} aria-label="背景をタップして閉じる"/>}
     <div className="layout">
       <aside className="controls" aria-label="設定・編集パネル">
         <div className="mobile-sheet-heading"><strong>{mobilePanel==='floors'?'階の設定':mobilePanel==='project'?'プロジェクト':mobilePanel==='check'?'検証':'道具・詳細設定'}</strong>

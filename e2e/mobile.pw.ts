@@ -22,7 +22,7 @@ test('full-height mobile canvas and accessible settings sheet',async({page})=>{
   await projectButton(page).click();
   await expect(page.locator('.mobile-sheet-open .controls')).toBeVisible();
   await expect(page.getByRole('button',{name:'T字接合3部屋'})).toBeVisible();
-  await page.getByRole('button',{name:'パネルを閉じる'}).click();
+  await page.getByRole('button',{name:'パネルを閉じる',exact:true}).click();
   await expect(page.locator('.mobile-sheet-open')).toHaveCount(0);
   await expect(canvas).toBeVisible();
 });
@@ -82,7 +82,7 @@ test('two-finger pinch zoom is not interpreted as placing an item',async({page,b
   await openJunctionDemo(page);
   await page.locator('.mobile-dock').getByRole('button',{name:'家具'}).click();
   // Furniture tool displays a settings sheet; close it to expose the canvas.
-  await page.getByRole('button',{name:'パネルを閉じる'}).click();
+  await page.getByRole('button',{name:'パネルを閉じる',exact:true}).click();
   const canvas=page.locator('.plan-svg');
   const original=await canvas.getAttribute('viewBox');
   const originalFurniture=await page.locator('[data-furniture-id]').count();
