@@ -20,7 +20,8 @@
 - [ ] Advanced stair geometry: turning flights, multi-flight landings, accurate handrails and vertical body collisions
 - [x] Per-floor floorplan image underlay, compressed portable image data, two-point real-distance calibration, opacity and visibility
 - [x] Rotated reference images, configurable wall-endpoint magnet snapping, and live room edge dimensions
-- [ ] PDF floorplan import, image contrast adjustment and automated tracing
+- [x] Adjustable floorplan contrast and browser-local straight-wall candidate detection with non-destructive cyan preview
+- [ ] PDF floorplan import, automatic recognition of irregular/slanted walls and user-reviewed geometry conversion
 - [x] Mobile screen layout: full-height drawing area, bottom action dock and contextual settings sheet
 - [x] SVG view pinch-to-zoom, one-finger pan in select mode, wheel zoom and explicit zoom controls
 - [x] Configurable grid snapping, coordinate nudges and selected-vertex editing

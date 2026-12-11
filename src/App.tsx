@@ -7,6 +7,8 @@ import { MobileDock } from './components/MobileDock';
 import { NudgePad } from './components/NudgePad';
 import {createPlanReference,compressReferenceFile,calibrateReference,resizeReferenceWidth,
   referenceContains,rotateReference} from './domain/referenceImage';
+import {analyzeReferenceImage,candidateWorldLines} from './domain/wallDetection';
+import type {WallInkLine} from './domain/wallDetection';
 import {rectangularRoomBounds,resizableRoomEdges,resizeRoomEdge,resizeFurnitureCorner} from './domain/resize';
 import type {RoomEdge,FurnitureCorner} from './domain/resize';
 import {sharedPartitionForWall,moveSharedPartition} from './domain/sharedPartition';
@@ -57,6 +59,12 @@ export default function App(){
   const [measurePoints,setMeasurePoints]=useState<Point[]>([]);
   const [calibrationPoints,setCalibrationPoints]=useState<Point[]>([]);
   const [actualDistance,setActualDistance]=useState(3);
+  const [detectionThreshold,setDetectionThreshold]=useState(135);
+  const [minCandidateLength,setMinCandidateLength]=useState(.75);
+  const [detectBusy,setDetectBusy]=useState(false);
+  const [detected,setDetected]=useState<{
+    floorId:string;dataUrl:string;contrast:number;threshold:number;minLength:number;lines:WallInkLine[];
+  }|null>(null);
   const [status,setStatus]=useState('サンプルを読み込みました');
   const [draftStatus,setDraftStatus]=useState<'保存中'|'一時保存済み'|'未保存'>('未保存');
   const [target,setTarget]=useState<GitHubTarget>({owner:'kameusagiyahoo',repo:'Room-Planner-Data',branch:'main',token:''});
@@ -66,6 +74,12 @@ export default function App(){
   const history=useRef<HouseProject[]>([]),redo=useRef<HouseProject[]>([]);
   const activeFloorIndex=Math.max(0,project.floors.findIndex(f=>f.id===activeFloorId));
   const floor=project.floors[activeFloorIndex];
+  const activeImage=floor.referenceImage;
+  const validDetected=Boolean(detected&&activeImage&&detected.floorId===floor.id&&
+    detected.dataUrl===activeImage.dataUrl&&detected.contrast===(activeImage.contrast??100)&&
+    detected.threshold===detectionThreshold&&detected.minLength===minCandidateLength);
+  const candidates=validDetected&&detected&&activeImage?
+    candidateWorldLines(detected.lines,activeImage):[];
   const issues=useMemo(()=>validateProject(project),[project]);
   const hasErrors=issues.some(x=>x.severity==='error');
   const area=floor.rooms.reduce((s,r)=>s+roomArea(floor,r),0);
@@ -319,9 +333,21 @@ export default function App(){
         if(!destination)throw Error('画像の読み込み先の階がなくなりました');
         destination.referenceImage=reference;
       },'下絵を読み込みました。実寸を合わせる2点を指定してください');
-      setCalibrationPoints([]);setTool('calibrate');setView('2d');setMobilePanel(null);
+      setCalibrationPoints([]);setDetected(null);setTool('calibrate');setView('2d');setMobilePanel(null);
     }catch(error){setStatus('画像読み込み失敗: '+(error instanceof Error?error.message:String(error)));}
     finally{setBusy(false);}
+  };
+  const scanWallInk=async()=>{
+    const image=floor.referenceImage;
+    if(!image){setStatus('先に下絵を読み込んでください');return;}
+    setDetectBusy(true);
+    try{
+      const lines=await analyzeReferenceImage(image,detectionThreshold,minCandidateLength);
+      setDetected({floorId:floor.id,dataUrl:image.dataUrl,contrast:image.contrast??100,
+        threshold:detectionThreshold,minLength:minCandidateLength,lines});
+      setView('2d');setStatus('壁線候補を'+lines.length+'本抽出しました。図面の水色線を確認してください');
+    }catch(error){setStatus('壁線の抽出失敗: '+(error instanceof Error?error.message:String(error)));}
+    finally{setDetectBusy(false);}
   };
   const updateReference=(patch:Partial<NonNullable<typeof floor.referenceImage>>)=>edit(next=>{
     const image=next.floors[activeFloorIndex].referenceImage;
@@ -379,7 +405,7 @@ export default function App(){
   };
   const removeReference=()=>edit(next=>{
     delete next.floors[activeFloorIndex].referenceImage;
-    setCalibrationPoints([]);setTool('select');
+    setCalibrationPoints([]);setDetected(null);setTool('select');
   },'下絵を削除しました');
   const selectTool=(next:DrawTool)=>{
     setTool(next);setView('2d');
@@ -468,6 +494,12 @@ export default function App(){
                 </div>
                 <small>画像だけを中心点の周りに回転します。作成済みの壁や家具は動きません。</small>
               </div>
+              <label>下絵のコントラスト
+                <select data-testid="image-contrast" value={floor.referenceImage.contrast??100}
+                  onChange={e=>updateReference({contrast:Number(e.target.value)})}>
+                  {[70,85,100,120,150,180,210].map(value=><option key={value} value={value}>{value}%</option>)}
+                </select>
+              </label>
               <label>画像の幅 (m)
                 <input type="number" min=".1" max="300" step=".1" value={Number(floor.referenceImage.width.toFixed(3))}
                   onChange={e=>changeReferenceWidth(Number(e.target.value))}/>
@@ -477,6 +509,39 @@ export default function App(){
                   onChange={e=>updateReference({x:Number(e.target.value)})}/></label>
                 <label>Y座標 (m)<input type="number" step=".1" value={floor.referenceImage.y}
                   onChange={e=>updateReference({y:Number(e.target.value)})}/></label>
+              </div>
+              <div className="reference-detection">
+                <strong>壁線の候補を自動抽出（プレビュー）</strong>
+                <small>画像に含まれる水平・垂直方向の濃い直線を検出します。文字や家具を壁と誤認識する場合があります。</small>
+                <div className="dimension-fields">
+                  <label>線の検出感度
+                    <select data-testid="detection-threshold" value={detectionThreshold}
+                      onChange={e=>setDetectionThreshold(Number(e.target.value))}>
+                      <option value={90}>濃い線のみ</option>
+                      <option value={135}>標準</option>
+                      <option value={180}>薄い線も</option>
+                    </select>
+                  </label>
+                  <label>最短候補線 (m)
+                    <select data-testid="detection-min-length" value={minCandidateLength}
+                      onChange={e=>setMinCandidateLength(Number(e.target.value))}>
+                      {[.5,.75,1,1.5,2].map(value=><option key={value} value={value}>{value}m</option>)}
+                    </select>
+                  </label>
+                </div>
+                <div className="actions">
+                  <button type="button" disabled={detectBusy||busy} onClick={scanWallInk}>
+                    {detectBusy?'解析中…':'壁線候補を抽出'}
+                  </button>
+                  <button type="button" onClick={()=>setDetected(null)} disabled={!detected}>
+                    候補を消す
+                  </button>
+                </div>
+                <p data-testid="wall-detection-status">{validDetected&&detected?
+                  '検出候補 '+detected.lines.length+'本（図面に水色で表示）':
+                  detected?'条件が変わりました。再抽出してください。':'まだ候補はありません'}</p>
+                <small>候補は確認用の補助線で、実際の壁や部屋としては保存されません。
+                  部屋作成中は候補の端点・中心線にも吸着します。</small>
               </div>
               <div className="reference-calibration">
                 <strong>2点で実寸に合わせる</strong>
@@ -665,7 +730,8 @@ export default function App(){
           onSelectRoom={selectRoom} onSelectWall={selectWall} onSelectOpening={selectOpening} onSelectFurniture={selectFurniture} onSelectStair={selectStair} onSelectVertex={selectVertex}
           onAddRoom={addRoom} onMoveVertex={moveVertex} onAddOpening={addDoorOrWindow} onMoveOpening={repositionOpening} onAddStair={placeStair} onMoveStair={moveStair} onAddFurniture={place} onMoveFurniture={moveFurniture}
           onResizeFurniture={resizeFurniture} onResizeRoom={resizeRoom} onMoveSharedWall={shiftSharedWall}
-          calibrationPoints={calibrationPoints} onCalibrationPoint={calibrationPoint}/></div></section>}
+          calibrationPoints={calibrationPoints} onCalibrationPoint={calibrationPoint}
+          wallCandidates={candidates}/></div></section>}
         {view!=='2d'&&<section className="view-pane"><h2>3D表示 <span>{floor.name} / 俯瞰 / 衝突判定付き歩行</span></h2>
           <div className="view-body"><BuildingViewer3D project={project} activeFloorId={floor.id} onFloorChange={switchFloor}/></div></section>}
       </main>

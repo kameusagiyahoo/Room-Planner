@@ -6,7 +6,7 @@ describe('resizing handles rendering',()=>{
   const project=exampleProject();
   const floor=project.floors[0],noop=()=>{};
   const base={
-    floor,tool:'select' as const,snapStep:.1 as const,onSnapChange:noop,magneticSnap:true,onMagneticSnapChange:noop,
+    floor,tool:'select' as const,snapStep:.1 as const,onSnapChange:noop,wallCandidates:[],magneticSnap:true,onMagneticSnapChange:noop,
     measurePoints:[],onMeasurePoint:noop,
     selectedRoom:null,selectedWall:null,selectedOpening:null,selectedFurniture:null,
     selectedStair:null,selectedVertex:null,
