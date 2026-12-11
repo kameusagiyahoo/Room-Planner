@@ -210,3 +210,37 @@ test('new room tracing aligns near an existing wall endpoint',async({page})=>{
   await magnet.click();
   await expect(magnet).toHaveAttribute('aria-pressed','false');
 });
+
+test('floorplan photo produces preview-only wall candidates with adjustable contrast',async({page})=>{
+  await page.goto('./');
+  await openJunctionDemo(page);
+  const roomCount=await page.locator('.plan-svg polygon').count();
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  const png=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=600;c.height=400;
+    const ctx=c.getContext('2d')!;
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,600,400);
+    ctx.lineWidth=5;ctx.strokeStyle='#202020';ctx.strokeRect(35,35,530,330);
+    ctx.beginPath();ctx.moveTo(300,35);ctx.lineTo(300,365);ctx.stroke();
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByTestId('reference-upload').setInputFiles({
+    name:'wall-lines.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')
+  });
+  await expect(page.getByTestId('plan-reference-image')).toBeVisible();
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  await page.getByTestId('image-contrast').selectOption('150');
+  await expect(page.getByTestId('plan-reference-image')).toHaveAttribute('style',/contrast\(150%\)/);
+  await page.getByRole('button',{name:'壁線候補を抽出'}).click();
+  await expect(page.getByTestId('wall-detection-status')).toContainText('検出候補');
+  await expect.poll(()=>page.getByTestId('wall-detection-guide').count()).toBeGreaterThan(2);
+  expect(await page.locator('.plan-svg polygon').count()).toBe(roomCount);
+  await page.getByTestId('detection-threshold').selectOption('90');
+  await expect(page.getByTestId('wall-detection-status')).toContainText('再抽出');
+  await expect(page.getByTestId('wall-detection-guide')).toHaveCount(0);
+  await page.getByRole('button',{name:'壁線候補を抽出'}).click();
+  await expect.poll(()=>page.getByTestId('wall-detection-guide').count()).toBeGreaterThan(2);
+  await page.getByRole('button',{name:'候補を消す'}).click();
+  await expect(page.getByTestId('wall-detection-guide')).toHaveCount(0);
+  expect(await page.locator('.plan-svg polygon').count()).toBe(roomCount);
+});
