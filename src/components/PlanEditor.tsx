@@ -12,11 +12,14 @@ import {FURNITURE_CORNERS,furnitureCorner,resizeFurnitureCorner,rectangularRoomB
 import type {FurnitureCorner,RoomEdge} from '../domain/resize';
 import {ROOM_EDGES} from '../domain/resize';
 import {sharedPartitionForWall,sharedPartitionForRoomEdge,partitionMidpoint,proposedPartitionCoordinate} from '../domain/sharedPartition';
-import {referenceContains} from '../domain/referenceImage';
+import {referenceContains,rotatedReferenceBounds,referenceCenter} from '../domain/referenceImage';
+import {traceSnap} from '../domain/traceSnap';
+import type {TraceSnapResult} from '../domain/traceSnap';
 
 export type DrawTool='select'|'room'|'vertex'|'door'|'window'|'furniture'|'measure'|'stairs'|'calibrate';
 type Props={
   floor:Floor;tool:DrawTool;snapStep:SnapStep;onSnapChange:(step:SnapStep)=>void;
+  magneticSnap:boolean;onMagneticSnapChange:(enabled:boolean)=>void;
   measurePoints:Point[];onMeasurePoint:(point:Point)=>void;
   selectedRoom:string|null;selectedWall:string|null;selectedOpening:string|null;selectedFurniture:string|null;selectedStair:string|null;selectedVertex:string|null;
   onSelectRoom:(id:string|null)=>void;onSelectWall:(id:string|null)=>void;onSelectOpening:(id:string|null)=>void;onSelectFurniture:(id:string|null)=>void;onSelectStair:(id:string|null)=>void;onSelectVertex:(id:string|null)=>void;
@@ -33,7 +36,7 @@ type Drag={kind:'room'|'vertex'|'opening'|'furniture'|'stair'|'tap'|'pan'|'resiz
   start:Point;current:Point;id?:string;grab?:Point;action?:DrawTool;screen?:Point;
   corner?:FurnitureCorner;edge?:RoomEdge};
 type Gesture={distance:number;center:Point};
-export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMeasurePoint,selectedRoom,selectedWall,selectedOpening,selectedFurniture,selectedStair,selectedVertex,
+export function PlanEditor({floor,tool,snapStep,onSnapChange,magneticSnap,onMagneticSnapChange,measurePoints,onMeasurePoint,selectedRoom,selectedWall,selectedOpening,selectedFurniture,selectedStair,selectedVertex,
   onSelectRoom,onSelectWall,onSelectOpening,onSelectFurniture,onSelectStair,onSelectVertex,onAddRoom,onMoveVertex,onAddOpening,onMoveOpening,onAddStair,onMoveStair,onAddFurniture,onMoveFurniture,onResizeFurniture,onResizeRoom,onMoveSharedWall,calibrationPoints,onCalibrationPoint}:Props){
   const svgRef=useRef<SVGSVGElement>(null),[drag,setDrag]=useState<Drag|null>(null);
   const [viewport,setViewport]=useState(initialView);
@@ -43,11 +46,12 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
   useEffect(()=>{setViewport(initialView);setDrag(null);activePointers.current.clear();gesture.current=null;pinching.current=false;},[floor.id]);
   const geometryBounds=getBounds(floor);
   const image=floor.referenceImage;
-  const bounds=image&&image.visible?{
-    minX:Math.min(geometryBounds.minX,image.x-.4),
-    minY:Math.min(geometryBounds.minY,image.y-.4),
-    maxX:Math.max(geometryBounds.maxX,image.x+image.width+.4),
-    maxY:Math.max(geometryBounds.maxY,image.y+image.height+.4)
+  const imgBounds=image&&image.visible?rotatedReferenceBounds(image):null;
+  const bounds=imgBounds?{
+    minX:Math.min(geometryBounds.minX,imgBounds.minX-.4),
+    minY:Math.min(geometryBounds.minY,imgBounds.minY-.4),
+    maxX:Math.max(geometryBounds.maxX,imgBounds.maxX+.4),
+    maxY:Math.max(geometryBounds.maxY,imgBounds.maxY+.4)
   }:geometryBounds;
   const width=Math.max(8,bounds.maxX-bounds.minX),height=Math.max(6,bounds.maxY-bounds.minY);
   const viewWidth=width/viewport.zoom,viewHeight=height/viewport.zoom;
@@ -63,6 +67,9 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     const matrix=svg.getScreenCTM();const converted=matrix?pt.matrixTransform(matrix.inverse()):pt;
     return {x:converted.x,y:converted.y};
   };
+  const trace=(p:Point,excludeVertexId?:string):TraceSnapResult=>
+    traceSnap(floor,p,snapStep,scaleOfSvg(),
+      {enabled:magneticSnap,excludeVertexId});
   const targetPosition=(d:Drag):Point=>{
     const grab=d.grab??{x:0,y:0};
     return snapPoint({x:d.current.x-grab.x,y:d.current.y-grab.y},snapStep);
@@ -138,7 +145,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     }
     if(tool==='measure'){setDrag({kind:'tap',start:p,current:p,action:'measure',screen});e.currentTarget.setPointerCapture(e.pointerId);return;}
     if(tool==='room'){
-      setDrag({kind:'room',start:p,current:p});e.currentTarget.setPointerCapture(e.pointerId);return;
+      setDrag({kind:'room',start:trace(p).point,current:p});e.currentTarget.setPointerCapture(e.pointerId);return;
     }
     if(tool==='vertex'){
       const id=el.closest('[data-vertex]')?.getAttribute('data-vertex');
@@ -218,8 +225,8 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         if(wall)onAddOpening(drag.action,wall.id,offsetForPoint(floor,wall,drag.start));
       }
     }
-    if(drag.kind==='room'&&distance(drag.start,p)>0.7)onAddRoom(snapPoint(drag.start,snapStep),snapPoint(p,snapStep));
-    if(drag.kind==='vertex'&&drag.id&&distance(drag.start,p)>0.03)onMoveVertex(drag.id,snapPoint(p,snapStep));
+    if(drag.kind==='room'&&distance(drag.start,trace(p).point)>0.7)onAddRoom(drag.start,trace(p).point);
+    if(drag.kind==='vertex'&&drag.id&&distance(drag.start,p)>0.03)onMoveVertex(drag.id,trace(p,drag.id).point);
     if(drag.kind==='resize-furniture'&&drag.id&&drag.corner&&distance(drag.start,p)>0.03){
       onResizeFurniture(drag.id,drag.corner,{x:p.x-(drag.grab?.x??0),y:p.y-(drag.grab?.y??0)});
     }
@@ -286,8 +293,11 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
   const visibleFurnitureCorners=selectedFurnitureModel&&
     Math.min(selectedFurnitureModel.width,selectedFurnitureModel.depth)*screenScale<55?
       FURNITURE_CORNERS.filter(c=>c==='se'):FURNITURE_CORNERS;
-  const roomStart=drag?.kind==='room'?snapPoint(drag.start,snapStep):null;
-  const roomEnd=drag?.kind==='room'?snapPoint(drag.current,snapStep):null;
+  const roomSnap=drag?.kind==='room'?trace(drag.current):null;
+  const vertexSnap=drag?.kind==='vertex'?trace(drag.current,drag.id):null;
+  const activeTrace=roomSnap??vertexSnap;
+  const roomStart=drag?.kind==='room'?drag.start:null;
+  const roomEnd=roomSnap?.point??null;
   const movedFurniture=drag?.kind==='furniture'?floor.furniture.find(f=>f.id===drag.id):null;
   const movedStair=drag?.kind==='stair'?(floor.stairs??[]).find(s=>s.id===drag.id):null;
   const proposed=drag&&(drag.kind==='furniture'||drag.kind==='stair')?targetPosition(drag):null;
@@ -301,6 +311,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     {image&&image.visible&&<image data-testid="plan-reference-image"
       x={image.x} y={image.y} width={image.width} height={image.height}
       href={image.dataUrl} opacity={image.opacity} preserveAspectRatio="none"
+      transform={`rotate(${image.rotation??0} ${referenceCenter(image).x} ${referenceCenter(image).y})`}
       pointerEvents="none"/>}
     {lines}
     {floor.rooms.map(room=>{
@@ -374,18 +385,41 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         fill={selectedVertex===v.id?"#e15d46":"#f9a825"}
         stroke="#fff" strokeWidth=".035" pointerEvents="none"/>
     </g>)}
+    {activeTrace&&activeTrace.kind!=='grid'&&<g pointerEvents="none"
+      data-testid="trace-magnet-guide">
+      {activeTrace.guideX!==undefined&&<line x1={activeTrace.guideX} x2={activeTrace.guideX}
+        y1={bounds.minY+viewport.panY-1} y2={bounds.minY+viewport.panY+viewHeight+1}
+        stroke="#cb3bb2" strokeWidth=".035" strokeDasharray=".13,.09"/>}
+      {activeTrace.guideY!==undefined&&<line y1={activeTrace.guideY} y2={activeTrace.guideY}
+        x1={bounds.minX+viewport.panX-1} x2={bounds.minX+viewport.panX+viewWidth+1}
+        stroke="#cb3bb2" strokeWidth=".035" strokeDasharray=".13,.09"/>}
+      <circle cx={activeTrace.point.x} cy={activeTrace.point.y} r=".13"
+        fill="#fff" stroke="#bd289d" strokeWidth=".055"/>
+      <text x={activeTrace.point.x+.17} y={activeTrace.point.y-.22}
+        fontSize=".17" fontWeight="700" fill="#942578">
+        {activeTrace.kind==='vertex'?'端点':activeTrace.kind==='wall'?'壁':'整列'}
+      </text>
+    </g>}
     {roomStart&&roomEnd&&<g pointerEvents="none">
       <rect x={Math.min(roomStart.x,roomEnd.x)} y={Math.min(roomStart.y,roomEnd.y)}
         width={Math.abs(roomStart.x-roomEnd.x)} height={Math.abs(roomStart.y-roomEnd.y)}
         fill="#63aadb" fillOpacity=".2" stroke="#2375a4" strokeWidth=".04" strokeDasharray=".16,.09"/>
       <text x={(roomStart.x+roomEnd.x)/2} y={(roomStart.y+roomEnd.y)/2} fontSize=".24" fill="#155985"
         textAnchor="middle">{Math.abs(roomStart.x-roomEnd.x).toFixed(2)} × {Math.abs(roomStart.y-roomEnd.y).toFixed(2)} m</text>
+      <text x={(roomStart.x+roomEnd.x)/2} y={Math.min(roomStart.y,roomEnd.y)-.16}
+        textAnchor="middle" fontSize=".21" fontWeight="700" fill="#145b83">
+        幅 {Math.abs(roomStart.x-roomEnd.x).toFixed(2)} m
+      </text>
+      <text x={Math.max(roomStart.x,roomEnd.x)+.16} y={(roomStart.y+roomEnd.y)/2}
+        fontSize=".21" fontWeight="700" fill="#145b83">
+        奥行 {Math.abs(roomStart.y-roomEnd.y).toFixed(2)} m
+      </text>
     </g>}
     {drag?.kind==='vertex'&&<g pointerEvents="none">
-      <circle cx={snapPoint(drag.current,snapStep).x} cy={snapPoint(drag.current,snapStep).y}
+      <circle cx={vertexSnap?.point.x??0} cy={vertexSnap?.point.y??0}
         r=".15" fill="#ed6c3d" stroke="white" strokeWidth=".03"/>
-      <text x={snapPoint(drag.current,snapStep).x+.18} y={snapPoint(drag.current,snapStep).y-.18}
-        fill="#ad3c2e" fontSize=".2">{snapPoint(drag.current,snapStep).x.toFixed(2)}, {snapPoint(drag.current,snapStep).y.toFixed(2)}</text>
+      <text x={(vertexSnap?.point.x??0)+.18} y={(vertexSnap?.point.y??0)-.18}
+        fill="#ad3c2e" fontSize=".2">{vertexSnap?.point.x.toFixed(2)}, {vertexSnap?.point.y.toFixed(2)}</text>
     </g>}
     {movedFurniture&&proposed&&<g pointerEvents="none" transform={`rotate(${movedFurniture.rotation} ${proposed.x+movedFurniture.width/2} ${proposed.y+movedFurniture.depth/2})`}>
       <rect x={proposed.x} y={proposed.y} width={movedFurniture.width} height={movedFurniture.depth}
@@ -466,6 +500,11 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     {tool==='calibrate'&&<div className="reference-pick-instruction">
       {calibrationPoints.length===0?'下絵の基準点をタップ': '同じ寸法線のもう一方をタップ'}
     </div>}
+    {(tool==='room'||tool==='vertex')&&<button type="button" className="plan-magnet-chip"
+      data-testid="magnetic-snap-toggle" aria-pressed={magneticSnap}
+      onClick={()=>onMagneticSnapChange(!magneticSnap)}>
+      <span aria-hidden="true">◎</span> 端点吸着 {magneticSnap?'ON':'OFF'}
+    </button>}
     <button type="button" className="plan-snap-chip" aria-label={'グリッド吸着: '+snapLabel(snapStep)}
       onClick={()=>onSnapChange(SNAP_STEPS[(SNAP_STEPS.indexOf(snapStep)+1)%SNAP_STEPS.length])}>
       {snapLabel(snapStep)} <span aria-hidden="true">⌄</span>

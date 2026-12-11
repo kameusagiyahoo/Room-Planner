@@ -29,6 +29,7 @@ export function traceSnap(floor:Floor,raw:Point,grid:SnapStep,pixelsPerMeter:num
   let projected:Point|undefined;
   best=radius;
   for(const wall of floor.walls){
+    if(options.excludeVertexId&&(wall.a===options.excludeVertexId||wall.b===options.excludeVertexId))continue;
     const pair=wallPoints(floor,wall);if(!pair)continue;
     const [a,b]=pair,dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
     if(len2<1e-10)continue;

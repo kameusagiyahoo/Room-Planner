@@ -6,7 +6,7 @@ import { BuildingViewer3D } from './components/BuildingViewer3D';
 import { MobileDock } from './components/MobileDock';
 import { NudgePad } from './components/NudgePad';
 import {createPlanReference,compressReferenceFile,calibrateReference,resizeReferenceWidth,
-  referenceContains} from './domain/referenceImage';
+  referenceContains,rotateReference,rotatedReferenceBounds} from './domain/referenceImage';
 import {rectangularRoomBounds,resizableRoomEdges,resizeRoomEdge,resizeFurnitureCorner} from './domain/resize';
 import type {RoomEdge,FurnitureCorner} from './domain/resize';
 import {sharedPartitionForWall,moveSharedPartition} from './domain/sharedPartition';
@@ -50,6 +50,7 @@ export default function App(){
   const [selectedFurniture,setSelectedFurniture]=useState<string|null>(null);
   const [preset,setPreset]=useState<string>('sofa');
   const [snapStep,setSnapStep]=useState<SnapStep>(.1);
+  const [magneticSnap,setMagneticSnap]=useState(true);
   const [selectedVertex,setSelectedVertex]=useState<string|null>(null);
   const [selectedStair,setSelectedStair]=useState<string|null>(null);
   const [stairTarget,setStairTarget]=useState<string>('');
@@ -151,12 +152,12 @@ export default function App(){
   };
   const addRoom=(a:Point,b:Point)=>edit(next=>{
     const floor=next.floors[activeFloorIndex];
-    insertRectangle(floor,a,b,'部屋'+(floor.rooms.length+1),snapStep);
+    insertRectangle(floor,a,b,'部屋'+(floor.rooms.length+1),.001);
   },'部屋を追加しました');
   const moveVertex=(id:string,p:Point)=>edit(next=>{
     const v=next.floors[activeFloorIndex].vertices.find(x=>x.id===id);
     if(!v)throw Error('頂点がありません');
-    Object.assign(v,snapPoint(p,snapStep));
+    Object.assign(v,{x:Math.round(p.x*1000)/1000,y:Math.round(p.y*1000)/1000});
   },'頂点を移動しました');
   const selectVertex=(id:string|null)=>{
     setSelectedVertex(id);setSelectedFurniture(null);setSelectedStair(null);
@@ -327,6 +328,13 @@ export default function App(){
     if(!image)throw Error('下絵がありません');
     Object.assign(image,patch);
   },'下絵の表示を更新しました');
+  const changeReferenceRotation=(rotation:number)=>{
+    const image=floor.referenceImage;if(!image)return;
+    try{
+      const next=rotateReference(image,rotation);
+      updateReference({rotation:next.rotation});
+    }catch(error){setStatus('画像回転失敗: '+(error instanceof Error?error.message:String(error)));}
+  };
   const changeReferenceWidth=(width:number)=>{
     const reference=floor.referenceImage;if(!reference)return;
     try{
@@ -443,6 +451,23 @@ export default function App(){
                   {[.2,.4,.6,.8,1].map(n=><option value={n} key={n}>{Math.round(n*100)}%</option>)}
                 </select>
               </label>
+              <div className="reference-rotation">
+                <label>画像の回転角 (度)
+                  <input data-testid="reference-rotation" type="number" step=".5" min="-180" max="180"
+                    value={floor.referenceImage.rotation??0}
+                    onChange={e=>changeReferenceRotation(Number(e.target.value))}/>
+                </label>
+                <div className="actions">
+                  <button type="button" onClick={()=>changeReferenceRotation((floor.referenceImage?.rotation??0)-90)}>左へ90°</button>
+                  <button type="button" onClick={()=>changeReferenceRotation((floor.referenceImage?.rotation??0)+90)}>右へ90°</button>
+                  <button type="button" onClick={()=>changeReferenceRotation(0)}>角度を戻す</button>
+                </div>
+                <div className="actions">
+                  <button type="button" onClick={()=>changeReferenceRotation((floor.referenceImage?.rotation??0)-.5)}>−0.5°</button>
+                  <button type="button" onClick={()=>changeReferenceRotation((floor.referenceImage?.rotation??0)+.5)}>＋0.5°</button>
+                </div>
+                <small>画像だけを中心点の周りに回転します。作成済みの壁や家具は動きません。</small>
+              </div>
               <label>画像の幅 (m)
                 <input type="number" min=".1" max="300" step=".1" value={Number(floor.referenceImage.width.toFixed(3))}
                   onChange={e=>changeReferenceWidth(Number(e.target.value))}/>
@@ -474,6 +499,8 @@ export default function App(){
         </section>
         <section className="panel panel-tools">
           <h2>2D編集</h2>
+          <label className="reference-checkbox"><input type="checkbox" checked={magneticSnap}
+            onChange={e=>setMagneticSnap(e.target.checked)}/> 既存の端点・壁に吸着</label>
           <label className="snap-settings">グリッド吸着
             <select value={snapStep} onChange={e=>setSnapStep(Number(e.target.value) as SnapStep)}>
               {SNAP_STEPS.map(s=><option key={s} value={s}>{snapLabel(s)}</option>)}
@@ -633,7 +660,7 @@ export default function App(){
       </aside>
       <main className={'workspace '+view}>
         {view!=='3d'&&<section className="view-pane"><h2>2D間取り <span>{floor.name} / 1mグリッド / SVG</span></h2>
-          <div className="view-body"><PlanEditor floor={floor} tool={tool} snapStep={snapStep} onSnapChange={setSnapStep}
+          <div className="view-body"><PlanEditor floor={floor} tool={tool} snapStep={snapStep} onSnapChange={setSnapStep} magneticSnap={magneticSnap} onMagneticSnapChange={setMagneticSnap}
           measurePoints={measurePoints} onMeasurePoint={addMeasurePoint} selectedRoom={selectedRoom} selectedWall={selectedWall} selectedOpening={selectedOpening} selectedFurniture={selectedFurniture} selectedStair={selectedStair} selectedVertex={selectedVertex}
           onSelectRoom={selectRoom} onSelectWall={selectWall} onSelectOpening={selectOpening} onSelectFurniture={selectFurniture} onSelectStair={selectStair} onSelectVertex={selectVertex}
           onAddRoom={addRoom} onMoveVertex={moveVertex} onAddOpening={addDoorOrWindow} onMoveOpening={repositionOpening} onAddStair={placeStair} onMoveStair={moveStair} onAddFurniture={place} onMoveFurniture={moveFurniture}
