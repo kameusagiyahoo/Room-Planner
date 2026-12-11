@@ -150,3 +150,63 @@ test('import underlay, calibrate from two image landmarks, and restore original 
   await page.getByLabel('下絵を表示する').check();
   await expect(image).toBeVisible();
 });
+
+test('underlay angle correction changes only the picture and supports undo',async({page})=>{
+  await page.goto('./');
+  await openJunctionDemo(page);
+  const roomBefore=await page.locator('.plan-svg polygon').first().getAttribute('points');
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  const png=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=160;c.height=100;
+    const ctx=c.getContext('2d')!;
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,160,100);
+    ctx.fillStyle='#333333';ctx.fillRect(18,20,124,4);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByTestId('reference-upload').setInputFiles({
+    name:'angle-plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')
+  });
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  const angle=page.getByTestId('reference-rotation');
+  await expect(angle).toBeVisible();
+  await angle.fill('17.5');
+  const image=page.getByTestId('plan-reference-image');
+  await expect(image).toHaveAttribute('transform',/rotate\(17\.5 /);
+  await expect(page.locator('.plan-svg polygon').first()).toHaveAttribute('points',roomBefore!);
+  await page.getByRole('button',{name:'パネルを閉じる',exact:true}).click();
+  await page.locator('.mobile-dock').getByRole('button',{name:'元に戻す'}).click();
+  await expect(image).toHaveAttribute('transform',/rotate\(0 /);
+});
+
+test('new room tracing aligns near an existing wall endpoint',async({page})=>{
+  await page.goto('./');
+  await projectButton(page).click();
+  await page.getByRole('button',{name:'新規',exact:true}).click();
+  await page.getByRole('navigation',{name:'スマホ用編集メニュー'})
+    .getByRole('button',{name:'部屋'}).click();
+  const svg=page.locator('.plan-svg');
+  const toScreen=async(x:number,y:number)=>svg.evaluate((element,[wx,wy])=>{
+    const s=element as SVGSVGElement,pt=s.createSVGPoint();
+    pt.x=wx;pt.y=wy;
+    const p=pt.matrixTransform(s.getScreenCTM()!);
+    return {x:p.x,y:p.y};
+  },[x,y] as [number,number]);
+  async function draw(a:[number,number],b:[number,number]){
+    const start=await toScreen(...a),end=await toScreen(...b);
+    await page.mouse.move(start.x,start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x,end.y,{steps:5});
+    await page.mouse.up();
+  }
+  await draw([1.02,1.03],[4.02,4.01]);
+  await expect(svg.locator('polygon')).toHaveCount(1);
+  const magnet=page.getByTestId('magnetic-snap-toggle');
+  await expect(magnet).toHaveAttribute('aria-pressed','true');
+  await draw([4.05,1.04],[6.02,4.03]);
+  await expect(svg.locator('polygon')).toHaveCount(2);
+  const polygon=await svg.locator('polygon').last().getAttribute('points');
+  expect(polygon).toContain('4,1');
+  expect(polygon).toContain('6,4');
+  await magnet.click();
+  await expect(magnet).toHaveAttribute('aria-pressed','false');
+});
