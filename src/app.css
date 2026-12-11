@@ -137,3 +137,14 @@
   background:#fff9ec;border-radius:10px;font-size:13px}
 .shared-wall-inspector strong{color:#965613}
 .shared-wall-inspector small{margin:6px 0}
+
+/* Keep actionable validation failures visible while a mobile detail sheet is open. */
+@media(max-width:730px){
+  .mobile-sheet-open .status.status-error{
+    display:block;position:fixed;top:58px;left:8px;right:8px;bottom:auto;z-index:42;
+    max-height:96px;min-height:36px;padding:10px 12px;
+    border:1px solid #e5a6a2;border-radius:10px;
+    background:#fff2f1;color:#8f2625;white-space:normal;overflow:auto;
+    box-shadow:0 3px 12px #142c4d29;pointer-events:none;
+  }
+}

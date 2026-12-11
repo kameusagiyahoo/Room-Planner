@@ -174,7 +174,7 @@ export default function App(){
   },'壁厚を更新しました');
   const shiftSharedWall=(id:string,coordinate:number)=>edit(next=>{
     moveSharedPartition(next.floors[activeFloorIndex],id,coordinate,snapStep);
-  },'共有壁と隣接する2部屋の寸法を更新しました');
+  },'共有壁と接続する部屋の寸法を更新しました');
   const updateOpening=(id:string,patch:Record<string,string|number|boolean>)=>edit(next=>{
     const opening=next.floors[activeFloorIndex].openings.find(o=>o.id===id);
     if(opening)Object.assign(opening,patch);
@@ -542,6 +542,6 @@ export default function App(){
       onOpenPanel={p=>setMobilePanel(current=>current===p?null:p)}
       onUndo={undo} onRedo={redoChange}
       canUndo={history.current.length>0} canRedo={redo.current.length>0}/>
-    <footer className="status" role="status">{status}</footer>
+    <footer className={'status'+(/失敗|取り消し|できません|不正|エラー/.test(status)?' status-error':'')} role="status">{status}</footer>
   </div>;
 }

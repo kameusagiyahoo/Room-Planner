@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {initialView,panView,pixelScale,zoomView} from '../domain/viewport';
+import {isTapGesture} from '../domain/gesture';
 import {SNAP_STEPS,snapLabel,snapPoint} from '../domain/snap';
 import type {SnapStep} from '../domain/snap';
 import type {PointerEvent} from 'react';
@@ -72,6 +73,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     }
     if(pinching.current)return;
     const p=toWorld(e),el=e.target as Element;
+    const screen={x:e.clientX,y:e.clientY};
     if(tool==='select'){
       const sharedHandle=el.closest('[data-move-partition]');
       if(sharedHandle){
@@ -111,7 +113,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         }
       }
     }
-    if(tool==='stairs'){setDrag({kind:'tap',start:p,current:p,action:'stairs'});return;}
+    if(tool==='stairs'){setDrag({kind:'tap',start:p,current:p,action:'stairs',screen});e.currentTarget.setPointerCapture(e.pointerId);return;}
     const stairId=el.closest('[data-stair-id]')?.getAttribute('data-stair-id');
     if(tool==='select'&&stairId){
       onSelectStair(stairId);
@@ -120,7 +122,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         grab:stair?{x:p.x-stair.x,y:p.y-stair.y}:undefined});
       e.currentTarget.setPointerCapture(e.pointerId);return;
     }
-    if(tool==='measure'){setDrag({kind:'tap',start:p,current:p,action:'measure'});return;}
+    if(tool==='measure'){setDrag({kind:'tap',start:p,current:p,action:'measure',screen});e.currentTarget.setPointerCapture(e.pointerId);return;}
     if(tool==='room'){
       setDrag({kind:'room',start:p,current:p});e.currentTarget.setPointerCapture(e.pointerId);return;
     }
@@ -129,7 +131,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
       if(id){onSelectVertex(id);setDrag({kind:'vertex',id,start:p,current:p});e.currentTarget.setPointerCapture(e.pointerId);}
       return;
     }
-    if(tool==='furniture'){setDrag({kind:'tap',start:p,current:p,action:'furniture'});return;}
+    if(tool==='furniture'){setDrag({kind:'tap',start:p,current:p,action:'furniture',screen});e.currentTarget.setPointerCapture(e.pointerId);return;}
     const furnitureId=el.closest('[data-furniture-id]')?.getAttribute('data-furniture-id');
     if(tool==='select'&&furnitureId){
       onSelectFurniture(furnitureId);
@@ -147,7 +149,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     const wallId=el.closest('[data-wall-id]')?.getAttribute('data-wall-id');
     const wall=floor.walls.find(w=>w.id===wallId);
     if((tool==='door'||tool==='window')&&wall){
-      setDrag({kind:'tap',id:wall.id,start:p,current:p,action:tool});return;
+      setDrag({kind:'tap',id:wall.id,start:p,current:p,action:tool,screen});e.currentTarget.setPointerCapture(e.pointerId);return;
     }
     if(tool==='select'&&wall){onSelectWall(wall.id);return;}
     const room=[...floor.rooms].reverse().find(r=>pointInPolygon(p,roomPolygon(floor,r)));
@@ -192,7 +194,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     }
     if(!drag)return;
     const p=toWorld(e);
-    if(drag.kind==='tap'&&distance(drag.start,p)<.2){
+    if(drag.kind==='tap'&&(drag.screen?isTapGesture(drag.screen,{x:e.clientX,y:e.clientY}):distance(drag.start,p)<.2)){
       if(drag.action==='measure')onMeasurePoint(drag.start);
       else if(drag.action==='furniture')onAddFurniture(drag.start);
       else if(drag.action==='stairs')onAddStair(drag.start);
@@ -298,7 +300,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         <line x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y}
           stroke={selectedWall===w.id?'#1b8ccc':'#314b62'} strokeWidth={w.thickness} strokeLinecap="square"/>
         <line data-wall-id={w.id} x1={pts[0].x} y1={pts[0].y} x2={pts[1].x} y2={pts[1].y}
-          stroke="transparent" strokeWidth=".30" pointerEvents="stroke"/>
+          stroke="transparent" strokeWidth={Math.max(.30,Math.min(.80,30/Math.max(scaleOfSvg(),1)))} pointerEvents="stroke"/>
       </g>;
     })}
     {floor.openings.map(o=>{
@@ -313,7 +315,7 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth=".05"
           strokeDasharray={o.style==='sliding'?'.12,.045':undefined}/>
         {o.kind==='door'&&o.style==='hinged'&&<line x1={a.x} y1={a.y} x2={a.x+d.y*o.width*.65} y2={a.y-d.x*o.width*.65} stroke={color} strokeWidth=".025"/>}
-        <circle cx={center.x} cy={center.y} r=".16" fill="transparent" stroke="transparent" strokeWidth=".1"/>
+        <circle cx={center.x} cy={center.y} r={handleRadius} fill="transparent" pointerEvents="all"/>
       </g>;
     })}
     {measurePoints.length===2&&<g pointerEvents="none">
@@ -334,8 +336,12 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
       <rect x={f.x} y={f.y} width={f.width} height={f.depth} rx=".05" stroke={selectedFurniture===f.id?"#df266b":"#9d875c"} strokeWidth={selectedFurniture===f.id?".07":".025"} fill="#f4dba8"/>
       <text x={f.x+f.width/2} y={f.y+f.depth/2} fill="#685534" textAnchor="middle" fontSize=".15" pointerEvents="none">{f.name}</text>
     </g>)}
-    {tool==='vertex'&&floor.vertices.map(v=><circle key={v.id} data-vertex={v.id} cx={v.x} cy={v.y}
-      r={selectedVertex===v.id?".18":".15"} fill={selectedVertex===v.id?"#e15d46":"#f9a825"} stroke="#fff" strokeWidth=".035"/>)}
+    {tool==='vertex'&&floor.vertices.map(v=><g key={v.id} data-vertex={v.id}>
+      <circle cx={v.x} cy={v.y} r={handleRadius} fill="transparent" pointerEvents="all"/>
+      <circle cx={v.x} cy={v.y} r={selectedVertex===v.id?".18":".15"}
+        fill={selectedVertex===v.id?"#e15d46":"#f9a825"}
+        stroke="#fff" strokeWidth=".035" pointerEvents="none"/>
+    </g>)}
     {roomStart&&roomEnd&&<g pointerEvents="none">
       <rect x={Math.min(roomStart.x,roomEnd.x)} y={Math.min(roomStart.y,roomEnd.y)}
         width={Math.abs(roomStart.x-roomEnd.x)} height={Math.abs(roomStart.y-roomEnd.y)}
