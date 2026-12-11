@@ -14,7 +14,7 @@ import {snapPoint,snapValue,nudgePoint,SNAP_STEPS,snapLabel} from './domain/snap
 import type {SnapStep} from './domain/snap';
 import type { HouseProject, Point } from './domain/model';
 import { emptyProject, exampleProject, emptyFloor } from './domain/model';
-import { roomArea, roundGrid, distance, wallPoints } from './domain/geometry';
+import { roomArea, roundGrid, distance, wallPoints, getBounds } from './domain/geometry';
 import { insertRectangle } from './domain/topology';
 import { addOpening, moveOpening } from './domain/openings';
 import {PRESETS,addFurniture,changeFurniture} from './domain/furniture';

@@ -13,7 +13,8 @@ describe('resizing handles rendering',()=>{
     onSelectRoom:noop,onSelectWall:noop,onSelectOpening:noop,onSelectFurniture:noop,
     onSelectStair:noop,onSelectVertex:noop,onAddRoom:noop,onMoveVertex:noop,
     onAddOpening:noop,onMoveOpening:noop,onAddStair:noop,onMoveStair:noop,
-    onAddFurniture:noop,onMoveFurniture:noop,onResizeFurniture:noop,onResizeRoom:noop,onMoveSharedWall:noop
+    onAddFurniture:noop,onMoveFurniture:noop,onResizeFurniture:noop,onResizeRoom:noop,onMoveSharedWall:noop,
+    calibrationPoints:[],onCalibrationPoint:noop
   };
   it('renders four editable corners for a selected full-size sofa',()=>{
     const html=renderToStaticMarkup(<PlanEditor {...base} selectedFurniture="sofa-1"/>);

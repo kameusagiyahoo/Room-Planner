@@ -12,8 +12,9 @@ import {FURNITURE_CORNERS,furnitureCorner,resizeFurnitureCorner,rectangularRoomB
 import type {FurnitureCorner,RoomEdge} from '../domain/resize';
 import {ROOM_EDGES} from '../domain/resize';
 import {sharedPartitionForWall,sharedPartitionForRoomEdge,partitionMidpoint,proposedPartitionCoordinate} from '../domain/sharedPartition';
+import {referenceContains} from '../domain/referenceImage';
 
-export type DrawTool='select'|'room'|'vertex'|'door'|'window'|'furniture'|'measure'|'stairs';
+export type DrawTool='select'|'room'|'vertex'|'door'|'window'|'furniture'|'measure'|'stairs'|'calibrate';
 type Props={
   floor:Floor;tool:DrawTool;snapStep:SnapStep;onSnapChange:(step:SnapStep)=>void;
   measurePoints:Point[];onMeasurePoint:(point:Point)=>void;
@@ -26,20 +27,29 @@ type Props={
   onResizeFurniture:(id:string,corner:FurnitureCorner,p:Point)=>void;
   onResizeRoom:(id:string,edge:RoomEdge,p:Point)=>void;
   onMoveSharedWall:(wallId:string,coordinate:number)=>void;
+  calibrationPoints:Point[];onCalibrationPoint:(point:Point)=>void;
 };
 type Drag={kind:'room'|'vertex'|'opening'|'furniture'|'stair'|'tap'|'pan'|'resize-furniture'|'resize-room'|'partition';
   start:Point;current:Point;id?:string;grab?:Point;action?:DrawTool;screen?:Point;
   corner?:FurnitureCorner;edge?:RoomEdge};
 type Gesture={distance:number;center:Point};
 export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMeasurePoint,selectedRoom,selectedWall,selectedOpening,selectedFurniture,selectedStair,selectedVertex,
-  onSelectRoom,onSelectWall,onSelectOpening,onSelectFurniture,onSelectStair,onSelectVertex,onAddRoom,onMoveVertex,onAddOpening,onMoveOpening,onAddStair,onMoveStair,onAddFurniture,onMoveFurniture,onResizeFurniture,onResizeRoom,onMoveSharedWall}:Props){
+  onSelectRoom,onSelectWall,onSelectOpening,onSelectFurniture,onSelectStair,onSelectVertex,onAddRoom,onMoveVertex,onAddOpening,onMoveOpening,onAddStair,onMoveStair,onAddFurniture,onMoveFurniture,onResizeFurniture,onResizeRoom,onMoveSharedWall,calibrationPoints,onCalibrationPoint}:Props){
   const svgRef=useRef<SVGSVGElement>(null),[drag,setDrag]=useState<Drag|null>(null);
   const [viewport,setViewport]=useState(initialView);
   const activePointers=useRef(new Map<number,Point>());
   const gesture=useRef<Gesture|null>(null);
   const pinching=useRef(false);
   useEffect(()=>{setViewport(initialView);setDrag(null);activePointers.current.clear();gesture.current=null;pinching.current=false;},[floor.id]);
-  const bounds=getBounds(floor),width=Math.max(8,bounds.maxX-bounds.minX),height=Math.max(6,bounds.maxY-bounds.minY);
+  const geometryBounds=getBounds(floor);
+  const image=floor.referenceImage;
+  const bounds=image&&image.visible?{
+    minX:Math.min(geometryBounds.minX,image.x-.4),
+    minY:Math.min(geometryBounds.minY,image.y-.4),
+    maxX:Math.max(geometryBounds.maxX,image.x+image.width+.4),
+    maxY:Math.max(geometryBounds.maxY,image.y+image.height+.4)
+  }:geometryBounds;
+  const width=Math.max(8,bounds.maxX-bounds.minX),height=Math.max(6,bounds.maxY-bounds.minY);
   const viewWidth=width/viewport.zoom,viewHeight=height/viewport.zoom;
   const viewBox=[bounds.minX+viewport.panX,bounds.minY+viewport.panY,viewWidth,viewHeight].join(' ');
   const zoom=(factor:number)=>setViewport(v=>zoomView(v,factor,width,height));
@@ -74,6 +84,10 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     if(pinching.current)return;
     const p=toWorld(e),el=e.target as Element;
     const screen={x:e.clientX,y:e.clientY};
+    if(tool==='calibrate'){
+      setDrag({kind:'tap',start:p,current:p,action:'calibrate',screen});
+      e.currentTarget.setPointerCapture(e.pointerId);return;
+    }
     if(tool==='select'){
       const sharedHandle=el.closest('[data-move-partition]');
       if(sharedHandle){
@@ -195,7 +209,8 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     if(!drag)return;
     const p=toWorld(e);
     if(drag.kind==='tap'&&(drag.screen?isTapGesture(drag.screen,{x:e.clientX,y:e.clientY}):distance(drag.start,p)<.2)){
-      if(drag.action==='measure')onMeasurePoint(drag.start);
+      if(drag.action==='calibrate')onCalibrationPoint(drag.start);
+      else if(drag.action==='measure')onMeasurePoint(drag.start);
       else if(drag.action==='furniture')onAddFurniture(drag.start);
       else if(drag.action==='stairs')onAddStair(drag.start);
       else if((drag.action==='door'||drag.action==='window')&&drag.id){
@@ -283,13 +298,17 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
     onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onWheel={onWheel}
     onPointerCancel={cancel} className="plan-svg" style={{touchAction:'none'}}>
     <rect x={bounds.minX+viewport.panX-1} y={bounds.minY+viewport.panY-1} width={viewWidth+2} height={viewHeight+2} fill="#f9fbff"/>
+    {image&&image.visible&&<image data-testid="plan-reference-image"
+      x={image.x} y={image.y} width={image.width} height={image.height}
+      href={image.dataUrl} opacity={image.opacity} preserveAspectRatio="none"
+      pointerEvents="none"/>}
     {lines}
     {floor.rooms.map(room=>{
       const poly=roomPolygon(floor,room);if(poly.some(p=>!Number.isFinite(p.x)))return null;
       const area=roomArea(floor,room);
       const cx=poly.reduce((s,p)=>s+p.x,0)/poly.length,cy=poly.reduce((s,p)=>s+p.y,0)/poly.length;
       return <g key={room.id}>
-        <polygon points={poly.map(p=>p.x+','+p.y).join(' ')} fill={selectedRoom===room.id?'#b4ddf0':'#dfebf2'} fillOpacity=".8"/>
+        <polygon points={poly.map(p=>p.x+','+p.y).join(' ')} fill={selectedRoom===room.id?'#b4ddf0':'#dfebf2'} fillOpacity={image&&image.visible?(selectedRoom===room.id?.34:.16):.8}/>
         <text x={cx} y={cy-.15} textAnchor="middle" fontSize=".24" fontWeight="700" fill="#1e3549" pointerEvents="none">{room.name}</text>
         <text x={cx} y={cy+.18} textAnchor="middle" fontSize=".2" fill="#415e73" pointerEvents="none">{area.toFixed(2)}㎡ / {(area/1.62).toFixed(1)}帖</text>
       </g>;
@@ -318,6 +337,19 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
         <circle cx={center.x} cy={center.y} r={handleRadius} fill="transparent" pointerEvents="all"/>
       </g>;
     })}
+    {calibrationPoints.length>0&&<g pointerEvents="none">
+      {calibrationPoints.length===2&&<line x1={calibrationPoints[0].x} y1={calibrationPoints[0].y}
+        x2={calibrationPoints[1].x} y2={calibrationPoints[1].y}
+        stroke="#e14d28" strokeWidth=".06" strokeDasharray=".18,.09"/>}
+      {calibrationPoints.map((point,i)=><g key={i}>
+        <circle cx={point.x} cy={point.y} r=".16" fill="#e14d28" stroke="white" strokeWidth=".035"/>
+        <text x={point.x+.20} y={point.y-.18} fontSize=".22" fill="#a8351c">{i+1}</text>
+      </g>)}
+    </g>}
+    {tool==='calibrate'&&calibrationPoints.length===1&&drag?.kind==='tap'&&
+      <line x1={calibrationPoints[0].x} y1={calibrationPoints[0].y}
+        x2={drag.current.x} y2={drag.current.y}
+        stroke="#e14d28" strokeDasharray=".16,.10" strokeWidth=".04" pointerEvents="none"/>}
     {measurePoints.length===2&&<g pointerEvents="none">
       <line x1={measurePoints[0].x} y1={measurePoints[0].y} x2={measurePoints[1].x} y2={measurePoints[1].y}
         stroke="#b82b74" strokeWidth=".055" strokeDasharray=".2,.07"/>
@@ -431,6 +463,9 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,measurePoints,onMea
       </g>;
     })}
   </svg>
+    {tool==='calibrate'&&<div className="reference-pick-instruction">
+      {calibrationPoints.length===0?'下絵の基準点をタップ': '同じ寸法線のもう一方をタップ'}
+    </div>}
     <button type="button" className="plan-snap-chip" aria-label={'グリッド吸着: '+snapLabel(snapStep)}
       onClick={()=>onSnapChange(SNAP_STEPS[(SNAP_STEPS.indexOf(snapStep)+1)%SNAP_STEPS.length])}>
       {snapLabel(snapStep)} <span aria-hidden="true">⌄</span>
