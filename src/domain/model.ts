@@ -18,7 +18,7 @@ export type Stair={id:string;x:number;y:number;width:number;run:number;rotation:
 export type PlanReference={
   dataUrl:string;pixelWidth:number;pixelHeight:number;
   x:number;y:number;width:number;height:number;
-  opacity:number;visible:boolean;rotation?:number;
+  opacity:number;visible:boolean;rotation?:number;contrast?:number;
 };
 export type Floor = {
   id: string; name: string; elevation: number; ceilingHeight: number;

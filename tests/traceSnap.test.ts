@@ -33,6 +33,16 @@ describe('mobile floorplan tracing magnets',()=>{
   expect(skip.kind).not.toBe('vertex');
   expect(skip.point.x).toBe(0);
  });
+ it('can magnetically align to extracted image wall centerlines and endpoints',()=>{
+  const f=emptyFloor(),hints=[{start:{x:2,y:3},end:{x:5,y:3}}];
+  const end=traceSnap(f,{x:2.08,y:3.06},.25,100,{candidates:hints});
+  expect(end.kind).toBe('vertex');
+  expect(end.point).toEqual({x:2,y:3});
+  const middle=traceSnap(f,{x:3.45,y:3.05},.25,100,{candidates:hints});
+  expect(middle.kind).toBe('wall');
+  expect(middle.point).toEqual({x:3.45,y:3});
+  expect(traceSnap(f,{x:3.45,y:3.05},.25,100,{enabled:false,candidates:hints}).kind).toBe('grid');
+ });
  it('does not jump across the map when zoomed out',()=>{
   const f=emptyFloor();insertRectangle(f,{x:0,y:0},{x:4,y:4},'A');
   expect(traceSnap(f,{x:1,y:1},.1,3).kind).toBe('grid');

@@ -10,8 +10,9 @@ export function validateReferenceImage(image:PlanReference):string|null{
   if(!Number.isInteger(image.pixelWidth)||!Number.isInteger(image.pixelHeight)||
     image.pixelWidth<=0||image.pixelHeight<=0||image.pixelWidth>2000||image.pixelHeight>2000)
     return '画像の画素数が不正です';
-  if(![image.x,image.y,image.width,image.height,image.opacity,image.rotation??0].every(Number.isFinite)||
+  if(![image.x,image.y,image.width,image.height,image.opacity,image.rotation??0,image.contrast??100].every(Number.isFinite)||
     Math.abs(image.rotation??0)>3600||
+    (image.contrast??100)<60||(image.contrast??100)>240||
     image.width<=0||image.height<=0||image.width>300||image.height>300||
     image.opacity<.1||image.opacity>1||typeof image.visible!=='boolean')
     return '位置・寸法・透明度が不正です';

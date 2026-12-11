@@ -397,6 +397,11 @@
               "type": "number",
               "minimum": -3600,
               "maximum": 3600
+            },
+            "contrast": {
+              "type": "number",
+              "minimum": 60,
+              "maximum": 240
             }
           }
         }
