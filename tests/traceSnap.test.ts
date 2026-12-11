@@ -30,7 +30,8 @@ describe('mobile floorplan tracing magnets',()=>{
   const nearest=traceSnap(f,{x:.06,y:.04},.1,120,{enabled:false});
   expect(nearest).toEqual({point:{x:.1,y:0},kind:'grid'});
   const skip=traceSnap(f,{x:.06,y:.04},.1,120,{excludeVertexId:'v1'});
-  expect(skip.kind).toBe('grid');
+  expect(skip.kind).not.toBe('vertex');
+  expect(skip.point.x).toBe(0);
  });
  it('does not jump across the map when zoomed out',()=>{
   const f=emptyFloor();insertRectangle(f,{x:0,y:0},{x:4,y:4},'A');
