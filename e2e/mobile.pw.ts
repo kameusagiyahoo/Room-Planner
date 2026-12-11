@@ -244,3 +244,36 @@ test('floorplan photo produces preview-only wall candidates with adjustable cont
   await expect(page.getByTestId('wall-detection-guide')).toHaveCount(0);
   expect(await page.locator('.plan-svg polygon').count()).toBe(roomCount);
 });
+
+test('detected enclosed room is reviewed and committed only by explicit approval',async({page})=>{
+  await page.goto('./');
+  await projectButton(page).click();
+  await page.getByRole('button',{name:'新規',exact:true}).click();
+  await expect(page.locator('.plan-svg polygon')).toHaveCount(0);
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  const png=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=600;c.height=400;
+    const ctx=c.getContext('2d')!;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,600,400);
+    ctx.strokeStyle='#202020';ctx.lineWidth=5;
+    ctx.strokeRect(62,60,450,268);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByTestId('reference-upload').setInputFiles({
+    name:'simple-room.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')
+  });
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  await page.getByRole('button',{name:'壁線候補を抽出'}).click();
+  await expect.poll(()=>page.getByTestId('room-suggestion-checkbox').count()).toBeGreaterThan(0);
+  const checkbox=page.getByTestId('room-suggestion-checkbox').first();
+  await expect(checkbox).toBeEnabled();
+  await expect(page.locator('.plan-svg polygon')).toHaveCount(0);
+  await checkbox.check();
+  await expect(page.getByTestId('room-suggestion-overlay')).toBeVisible();
+  await page.getByTestId('confirm-room-suggestions').click();
+  await expect(page.locator('.plan-svg polygon')).toHaveCount(1);
+  await page.locator('.mobile-dock').getByRole('button',{name:'元に戻す'}).click();
+  await expect(page.locator('.plan-svg polygon')).toHaveCount(0);
+  await page.locator('.mobile-dock').getByRole('button',{name:'やり直し'}).click();
+  await expect(page.locator('.plan-svg polygon')).toHaveCount(1);
+});
