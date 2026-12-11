@@ -1,5 +1,4 @@
 import type {PlanReference,Point} from './model';
-import type {SnapStep} from './snap';
 
 export const REFERENCE_MAX_DATAURL=1_700_000; // ~1.25 MB encoded
 export const REFERENCE_MAX_SOURCE_BYTES=20_000_000;
@@ -11,7 +10,8 @@ export function validateReferenceImage(image:PlanReference):string|null{
   if(!Number.isInteger(image.pixelWidth)||!Number.isInteger(image.pixelHeight)||
     image.pixelWidth<=0||image.pixelHeight<=0||image.pixelWidth>2000||image.pixelHeight>2000)
     return '画像の画素数が不正です';
-  if(![image.x,image.y,image.width,image.height,image.opacity].every(Number.isFinite)||
+  if(![image.x,image.y,image.width,image.height,image.opacity,image.rotation??0].every(Number.isFinite)||
+    Math.abs(image.rotation??0)>3600||
     image.width<=0||image.height<=0||image.width>300||image.height>300||
     image.opacity<.1||image.opacity>1||typeof image.visible!=='boolean')
     return '位置・寸法・透明度が不正です';
@@ -25,13 +25,46 @@ export function createPlanReference(dataUrl:string,pixelWidth:number,pixelHeight
   const ratio=Math.min(availableW*.82/pixelWidth,availableH*.82/pixelHeight);
   const width=round(pixelWidth*ratio),height=round(pixelHeight*ratio);
   const image={dataUrl,pixelWidth,pixelHeight,x:round(bounds.minX+(availableW-width)/2),
-    y:round(bounds.minY+(availableH-height)/2),width,height,opacity:.6,visible:true};
+    y:round(bounds.minY+(availableH-height)/2),width,height,opacity:.6,visible:true,rotation:0};
   const error=validateReferenceImage(image);
   if(error)throw Error(error);
   return image;
 }
+/** Rotation is in degrees clockwise on the SVG 2D drawing plane, around image center. */
+export function imageRotation(image:PlanReference):number{return image.rotation??0;}
+export function rotatePlanPoint(p:Point,center:Point,angleDegrees:number):Point{
+  const angle=angleDegrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const dx=p.x-center.x,dy=p.y-center.y;
+  return {x:center.x+dx*c-dy*s,y:center.y+dx*s+dy*c};
+}
+export function referenceCenter(image:PlanReference):Point{
+  return {x:image.x+image.width/2,y:image.y+image.height/2};
+}
+export function referenceCorners(image:PlanReference):Point[]{
+  const points=[
+    {x:image.x,y:image.y},
+    {x:image.x+image.width,y:image.y},
+    {x:image.x+image.width,y:image.y+image.height},
+    {x:image.x,y:image.y+image.height}
+  ];
+  const center=referenceCenter(image),angle=imageRotation(image);
+  return points.map(point=>rotatePlanPoint(point,center,angle));
+}
+export function rotatedReferenceBounds(image:PlanReference):{minX:number;maxX:number;minY:number;maxY:number}{
+  const corners=referenceCorners(image);
+  return {minX:Math.min(...corners.map(p=>p.x)),maxX:Math.max(...corners.map(p=>p.x)),
+    minY:Math.min(...corners.map(p=>p.y)),maxY:Math.max(...corners.map(p=>p.y))};
+}
 export function referenceContains(image:PlanReference,p:Point):boolean{
-  return p.x>=image.x&&p.y>=image.y&&p.x<=image.x+image.width&&p.y<=image.y+image.height;
+  const unrotated=rotatePlanPoint(p,referenceCenter(image),-imageRotation(image));
+  const eps=1e-6;
+  return unrotated.x>=image.x-eps&&unrotated.y>=image.y-eps
+    &&unrotated.x<=image.x+image.width+eps&&unrotated.y<=image.y+image.height+eps;
+}
+export function rotateReference(image:PlanReference,rotation:number):PlanReference{
+  if(!Number.isFinite(rotation))throw Error('画像の回転角度が不正です');
+  const normalized=((rotation%360)+540)%360-180;
+  return {...image,rotation:Math.round(normalized*10)/10};
 }
 export function calibrateReference(image:PlanReference,first:Point,second:Point,
   actualMeters:number):PlanReference{

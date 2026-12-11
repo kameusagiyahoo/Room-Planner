@@ -392,6 +392,11 @@
             },
             "visible": {
               "type": "boolean"
+            },
+            "rotation": {
+              "type": "number",
+              "minimum": -3600,
+              "maximum": 3600
             }
           }
         }

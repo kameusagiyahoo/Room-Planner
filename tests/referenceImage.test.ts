@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {emptyProject,emptyFloor} from '../src/domain/model';
 import {createPlanReference,calibrateReference,referenceContains,resizeReferenceWidth,
-  validateReferenceImage} from '../src/domain/referenceImage';
+  validateReferenceImage,rotateReference,referenceCorners,rotatedReferenceBounds,
+  rotatePlanPoint,referenceCenter} from '../src/domain/referenceImage';
 import {validateProject} from '../src/domain/validation';
 import schema from '../schemas/project.schema.json';
 const data='data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA';
@@ -46,6 +47,36 @@ describe('reference image and two-point calibration',()=>{
   expect(validateProject(restored).filter(i=>i.severity==='error')).toEqual([]);
   expect((schema.$defs.floor.properties as Record<string,unknown>).referenceImage).toBeDefined();
   expect(schema.$defs.floor.required).not.toContain('referenceImage');
+ });
+ it('supports old JSON without rotation and rotates the picture around its center',()=>{
+  const original=sample();
+  const legacy={...original};
+  delete legacy.rotation;
+  expect(validateReferenceImage(legacy)).toBeNull();
+  expect(referenceContains(legacy,{x:legacy.x+.1,y:legacy.y+.1})).toBe(true);
+  const rotated=rotateReference(legacy,90);
+  const center=referenceCenter(rotated);
+  const unrotatedCorner={x:rotated.x,y:rotated.y};
+  const expected=rotatePlanPoint(unrotatedCorner,center,90);
+  const corner=referenceCorners(rotated)[0];
+  expect(corner.x).toBeCloseTo(expected.x);
+  expect(corner.y).toBeCloseTo(expected.y);
+  const bounds=rotatedReferenceBounds(rotated);
+  expect(bounds.maxX-bounds.minX).toBeCloseTo(rotated.height);
+  expect(bounds.maxY-bounds.minY).toBeCloseTo(rotated.width);
+  expect(referenceContains(rotated,center)).toBe(true);
+  expect(referenceContains(rotated,{x:bounds.minX,y:bounds.minY})).toBe(false);
+ });
+ it('keeps a rotated landmark fixed after scale calibration',()=>{
+  const rotated=rotateReference(sample(),26);
+  const from=rotatePlanPoint({x:rotated.x+.5,y:rotated.y+.5},referenceCenter(rotated),26);
+  const to=rotatePlanPoint({x:rotated.x+2.5,y:rotated.y+.5},referenceCenter(rotated),26);
+  const calibrated=calibrateReference(rotated,from,to,3);
+  const scaledLandmark={x:calibrated.x+.5*1.5,y:calibrated.y+.5*1.5};
+  const mapped=rotatePlanPoint(scaledLandmark,referenceCenter(calibrated),26);
+  expect(mapped.x).toBeCloseTo(from.x,3);
+  expect(mapped.y).toBeCloseTo(from.y,3);
+  expect(calibrated.rotation).toBe(26);
  });
  it('rejects malformed and external image URLs',()=>{
   const image=sample();
