@@ -294,11 +294,11 @@ export default function App(){
     switchFloor(nextId);
   };
   const setName=(name:string)=>edit(next=>{next.name=name;},'名前を変更しました');
-  const createNew=()=>{const p=emptyProject();replace(p,'新しい間取りを作成しました');setActiveFloorId(p.floors[0].id);selectRoom(null);setRemoteMeta(null);setRemoteId(p.id);};
-  const startExample=()=>{const p=exampleProject();replace(p,'サンプルを読み込みました');setActiveFloorId(p.floors[0].id);selectRoom(null);setRemoteMeta(null);setRemoteId(p.id);};
+  const createNew=()=>{const p=emptyProject();replace(p,'新しい間取りを作成しました');setActiveFloorId(p.floors[0].id);selectRoom(null);setRemoteMeta(null);setRemoteId(p.id);setTool('select');setView('2d');setMobilePanel(null);};
+  const startExample=()=>{const p=exampleProject();replace(p,'サンプルを読み込みました');setActiveFloorId(p.floors[0].id);selectRoom(null);setRemoteMeta(null);setRemoteId(p.id);setTool('select');setView('2d');setMobilePanel(null);};
   const startStairDemo=()=>{const p=demoStairProject();replace(p,'階段付き2階建ての練習サンプルを読み込みました');
     setActiveFloorId(p.floors[0].id);selectRoom(null);setSelectedStair(null);setMeasurePoints([]);
-    setRemoteMeta(null);setRemoteId(p.id);setView('3d');
+    setRemoteMeta(null);setRemoteId(p.id);setView('3d');setMobilePanel(null);
   };
   const startJunctionDemo=()=>{
     const p=junctionDemoProject();
