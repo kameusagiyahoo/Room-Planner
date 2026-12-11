@@ -65,7 +65,9 @@ describe('reference image and two-point calibration',()=>{
   expect(bounds.maxX-bounds.minX).toBeCloseTo(rotated.height);
   expect(bounds.maxY-bounds.minY).toBeCloseTo(rotated.width);
   expect(referenceContains(rotated,center)).toBe(true);
-  expect(referenceContains(rotated,{x:bounds.minX,y:bounds.minY})).toBe(false);
+  const skewed=rotateReference(legacy,35);
+  const skewedBounds=rotatedReferenceBounds(skewed);
+  expect(referenceContains(skewed,{x:skewedBounds.minX,y:skewedBounds.minY})).toBe(false);
  });
  it('keeps a rotated landmark fixed after scale calibration',()=>{
   const rotated=rotateReference(sample(),26);

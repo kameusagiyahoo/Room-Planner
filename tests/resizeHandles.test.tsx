@@ -6,7 +6,7 @@ describe('resizing handles rendering',()=>{
   const project=exampleProject();
   const floor=project.floors[0],noop=()=>{};
   const base={
-    floor,tool:'select' as const,snapStep:.1 as const,onSnapChange:noop,
+    floor,tool:'select' as const,snapStep:.1 as const,onSnapChange:noop,magneticSnap:true,onMagneticSnapChange:noop,
     measurePoints:[],onMeasurePoint:noop,
     selectedRoom:null,selectedWall:null,selectedOpening:null,selectedFurniture:null,
     selectedStair:null,selectedVertex:null,
@@ -16,6 +16,11 @@ describe('resizing handles rendering',()=>{
     onAddFurniture:noop,onMoveFurniture:noop,onResizeFurniture:noop,onResizeRoom:noop,onMoveSharedWall:noop,
     calibrationPoints:[],onCalibrationPoint:noop
   };
+  it('shows enabled endpoint magnet control while drawing a room',()=>{
+    const html=renderToStaticMarkup(<PlanEditor {...base} tool="room"/>);
+    expect(html).toContain('data-testid="magnetic-snap-toggle"');
+    expect(html).toContain('端点吸着 ON');
+  });
   it('renders four editable corners for a selected full-size sofa',()=>{
     const html=renderToStaticMarkup(<PlanEditor {...base} selectedFurniture="sofa-1"/>);
     expect(html).toContain('data-resize-furniture="sofa-1"');

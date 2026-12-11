@@ -6,7 +6,7 @@ import { BuildingViewer3D } from './components/BuildingViewer3D';
 import { MobileDock } from './components/MobileDock';
 import { NudgePad } from './components/NudgePad';
 import {createPlanReference,compressReferenceFile,calibrateReference,resizeReferenceWidth,
-  referenceContains,rotateReference,rotatedReferenceBounds} from './domain/referenceImage';
+  referenceContains,rotateReference} from './domain/referenceImage';
 import {rectangularRoomBounds,resizableRoomEdges,resizeRoomEdge,resizeFurnitureCorner} from './domain/resize';
 import type {RoomEdge,FurnitureCorner} from './domain/resize';
 import {sharedPartitionForWall,moveSharedPartition} from './domain/sharedPartition';
