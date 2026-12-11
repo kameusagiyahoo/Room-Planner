@@ -189,3 +189,16 @@
 .reference-detection p{font-weight:700;color:#196a74;font-size:12px;margin:0}
 .reference-detection .actions button{min-height:44px;flex:1}
 .reference-detection .dimension-fields label{font-size:12px}
+
+/* Candidate room review and explicit commit: no auto-insertion. */
+.reference-room-proposals{padding:12px;border:1px solid #e1c997;background:#fffdf5;border-radius:10px;display:grid;gap:9px}
+.reference-room-proposals>strong{color:#84531e;font-size:14px}
+.reference-room-proposals>small{font-size:12px}
+.reference-room-proposals>p{font-size:12px;margin:0}
+.proposal-list{max-height:230px;overflow:auto;display:grid;gap:5px}
+.proposal-item{display:flex;align-items:center;gap:10px;background:white;border:1px solid #ead9b5;border-radius:9px;padding:8px}
+.proposal-item input{width:20px;height:20px;flex-shrink:0}
+.proposal-item span{display:grid;gap:3px;font-size:12px}
+.proposal-item span small{font-size:11px;overflow-wrap:anywhere}
+.proposal-blocked{opacity:.62}
+.reference-room-proposals .actions button{min-height:44px;flex:1}

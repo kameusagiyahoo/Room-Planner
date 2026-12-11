@@ -9,6 +9,7 @@ import {createPlanReference,compressReferenceFile,calibrateReference,resizeRefer
   referenceContains,rotateReference} from './domain/referenceImage';
 import {analyzeReferenceImage,candidateWorldLines} from './domain/wallDetection';
 import type {WallInkLine} from './domain/wallDetection';
+import {inferRoomSuggestions,checkRoomSuggestion,applyRoomSuggestions} from './domain/roomInference';
 import {rectangularRoomBounds,resizableRoomEdges,resizeRoomEdge,resizeFurnitureCorner} from './domain/resize';
 import type {RoomEdge,FurnitureCorner} from './domain/resize';
 import {sharedPartitionForWall,moveSharedPartition} from './domain/sharedPartition';
@@ -62,6 +63,7 @@ export default function App(){
   const [detectionThreshold,setDetectionThreshold]=useState(135);
   const [minCandidateLength,setMinCandidateLength]=useState(.75);
   const [detectBusy,setDetectBusy]=useState(false);
+  const [selectedProposalIds,setSelectedProposalIds]=useState<string[]>([]);
   const [detected,setDetected]=useState<{
     floorId:string;dataUrl:string;contrast:number;threshold:number;minLength:number;lines:WallInkLine[];
   }|null>(null);
@@ -80,6 +82,10 @@ export default function App(){
     detected.threshold===detectionThreshold&&detected.minLength===minCandidateLength);
   const candidates=validDetected&&detected&&activeImage?
     candidateWorldLines(detected.lines,activeImage):[];
+  const roomProposals=validDetected?inferRoomSuggestions(candidates):[];
+  const proposalIssues=roomProposals.map(proposal=>checkRoomSuggestion(floor,proposal));
+  const selectedProposals=roomProposals.filter((proposal,index)=>
+    selectedProposalIds.includes(proposal.id)&&!proposalIssues[index]);
   const issues=useMemo(()=>validateProject(project),[project]);
   const hasErrors=issues.some(x=>x.severity==='error');
   const area=floor.rooms.reduce((s,r)=>s+roomArea(floor,r),0);
@@ -333,9 +339,24 @@ export default function App(){
         if(!destination)throw Error('画像の読み込み先の階がなくなりました');
         destination.referenceImage=reference;
       },'下絵を読み込みました。実寸を合わせる2点を指定してください');
-      setCalibrationPoints([]);setDetected(null);setTool('calibrate');setView('2d');setMobilePanel(null);
+      setCalibrationPoints([]);setDetected(null);setSelectedProposalIds([]);setTool('calibrate');setView('2d');setMobilePanel(null);
     }catch(error){setStatus('画像読み込み失敗: '+(error instanceof Error?error.message:String(error)));}
     finally{setBusy(false);}
+  };
+  const toggleRoomProposal=(id:string)=>setSelectedProposalIds(ids=>
+    ids.includes(id)?ids.filter(value=>value!==id):[...ids,id]);
+  const importChosenRooms=()=>{
+    if(!selectedProposals.length){
+      setStatus('登録する部屋の候補を選択してください');return;
+    }
+    try{
+      const next=clone(project);
+      next.floors[activeFloorIndex]=applyRoomSuggestions(floor,selectedProposals);
+      const errors=validateProject(next).filter(issue=>issue.severity==='error');
+      if(errors.length)throw Error(errors[0].message);
+      replace(next,selectedProposals.length+'部屋を間取りに登録しました');
+      setSelectedProposalIds([]);setDetected(null);setTool('select');setMobilePanel(null);
+    }catch(error){setStatus('部屋の登録失敗: '+(error instanceof Error?error.message:String(error)));}
   };
   const scanWallInk=async()=>{
     const image=floor.referenceImage;
@@ -343,6 +364,7 @@ export default function App(){
     setDetectBusy(true);
     try{
       const lines=await analyzeReferenceImage(image,detectionThreshold,minCandidateLength);
+      setSelectedProposalIds([]);
       setDetected({floorId:floor.id,dataUrl:image.dataUrl,contrast:image.contrast??100,
         threshold:detectionThreshold,minLength:minCandidateLength,lines});
       setView('2d');setStatus('壁線候補を'+lines.length+'本抽出しました。図面の水色線を確認してください');
@@ -405,7 +427,7 @@ export default function App(){
   };
   const removeReference=()=>edit(next=>{
     delete next.floors[activeFloorIndex].referenceImage;
-    setCalibrationPoints([]);setDetected(null);setTool('select');
+    setCalibrationPoints([]);setDetected(null);setSelectedProposalIds([]);setTool('select');
   },'下絵を削除しました');
   const selectTool=(next:DrawTool)=>{
     setTool(next);setView('2d');
@@ -543,6 +565,36 @@ export default function App(){
                 <small>候補は確認用の補助線で、実際の壁や部屋としては保存されません。
                   部屋作成中は候補の端点・中心線にも吸着します。</small>
               </div>
+              {validDetected&&detected&&<div className="reference-room-proposals">
+                <strong>閉じた部屋の候補</strong>
+                <small>4辺が確認できる矩形のみ提案します。採用する候補を選んで確定してください。
+                  斜め壁・L字型・線が欠けている部屋は自動登録しません。</small>
+                {roomProposals.length===0?<p>閉じた部屋の候補はありません。線の濃さや最短長を調整して再抽出してください。</p>:
+                  <div className="proposal-list">
+                    {roomProposals.map((proposal,index)=>{
+                      const issue=proposalIssues[index];
+                      return <label key={proposal.id} className={'proposal-item'+(issue?' proposal-blocked':'')}>
+                        <input type="checkbox" data-testid="room-suggestion-checkbox"
+                          checked={selectedProposalIds.includes(proposal.id)} disabled={Boolean(issue)}
+                          onChange={()=>toggleRoomProposal(proposal.id)}/>
+                        <span><strong>候補{index+1}　{(proposal.right-proposal.left).toFixed(2)} × {(proposal.bottom-proposal.top).toFixed(2)}m</strong>
+                          <small>{proposal.area.toFixed(2)}㎡ {issue?'— 登録不可: '+issue:'— 登録可能'}</small>
+                        </span>
+                      </label>;
+                    })}
+                  </div>}
+                <div className="actions">
+                  <button type="button" onClick={()=>{setView('2d');setMobilePanel(null);}}>
+                    図面で候補を確認
+                  </button>
+                  <button type="button" data-testid="confirm-room-suggestions"
+                    className="primary" disabled={selectedProposals.length===0}
+                    onClick={importChosenRooms}>
+                    選択した{selectedProposals.length}部屋を登録
+                  </button>
+                </div>
+                <small>確定後も「元に戻す」で一括取り消し可能です。候補は自動では保存されません。</small>
+              </div>}
               <div className="reference-calibration">
                 <strong>2点で実寸に合わせる</strong>
                 <p>画像に記載されている寸法など、実際の距離が分かる2点を指定します。</p>
@@ -731,7 +783,8 @@ export default function App(){
           onAddRoom={addRoom} onMoveVertex={moveVertex} onAddOpening={addDoorOrWindow} onMoveOpening={repositionOpening} onAddStair={placeStair} onMoveStair={moveStair} onAddFurniture={place} onMoveFurniture={moveFurniture}
           onResizeFurniture={resizeFurniture} onResizeRoom={resizeRoom} onMoveSharedWall={shiftSharedWall}
           calibrationPoints={calibrationPoints} onCalibrationPoint={calibrationPoint}
-          wallCandidates={candidates}/></div></section>}
+          wallCandidates={candidates} roomSuggestions={roomProposals}
+          chosenSuggestionIds={selectedProposalIds}/></div></section>}
         {view!=='2d'&&<section className="view-pane"><h2>3D表示 <span>{floor.name} / 俯瞰 / 衝突判定付き歩行</span></h2>
           <div className="view-body"><BuildingViewer3D project={project} activeFloorId={floor.id} onFloorChange={switchFloor}/></div></section>}
       </main>

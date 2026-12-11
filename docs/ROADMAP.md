@@ -21,7 +21,8 @@
 - [x] Per-floor floorplan image underlay, compressed portable image data, two-point real-distance calibration, opacity and visibility
 - [x] Rotated reference images, configurable wall-endpoint magnet snapping, and live room edge dimensions
 - [x] Adjustable floorplan contrast and browser-local straight-wall candidate detection with non-destructive cyan preview
-- [ ] PDF floorplan import, automatic recognition of irregular/slanted walls and user-reviewed geometry conversion
+- [x] Reviewable closed rectangular room suggestions from detected guides, explicit selection and atomic topology-safe insertion
+- [ ] PDF floorplan import, irregular/slanted/L-shaped room recognition and manual contour adjustment
 - [x] Mobile screen layout: full-height drawing area, bottom action dock and contextual settings sheet
 - [x] SVG view pinch-to-zoom, one-finger pan in select mode, wheel zoom and explicit zoom controls
 - [x] Configurable grid snapping, coordinate nudges and selected-vertex editing
@@ -33,3 +34,10 @@
 - [ ] Physical iPhone Safari verification and visual screenshot baselines
 - [x] Add optional stairs schema fields without breaking legacy single-floor projects
 - [ ] Schema migrations and robust diff/conflict UI
+
+## Next: 3D realism
+1. Measured eye-level walkthrough calibration (eye height, field of view, scale reference, door clearances).
+2. Lighting baseline: window-oriented daylight, shadow casting/receiving, adjustable sun direction and time.
+3. PBR floors/walls and color management with environment lighting; performant materials on phones.
+4. Real-world-sized glTF/GLB furniture models and configurable finishes; compression and lazy loading.
+5. Distinct low-cost Edit and high-quality Walkthrough modes with mobile performance benchmarks.

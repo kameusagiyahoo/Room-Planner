@@ -15,6 +15,7 @@ import {sharedPartitionForWall,sharedPartitionForRoomEdge,partitionMidpoint,prop
 import {referenceContains,rotatedReferenceBounds,referenceCenter} from '../domain/referenceImage';
 import {traceSnap} from '../domain/traceSnap';
 import type {WallCandidate} from '../domain/wallDetection';
+import type {RoomSuggestion} from '../domain/roomInference';
 import type {TraceSnapResult} from '../domain/traceSnap';
 
 export type DrawTool='select'|'room'|'vertex'|'door'|'window'|'furniture'|'measure'|'stairs'|'calibrate';
@@ -22,6 +23,7 @@ type Props={
   floor:Floor;tool:DrawTool;snapStep:SnapStep;onSnapChange:(step:SnapStep)=>void;
   magneticSnap:boolean;onMagneticSnapChange:(enabled:boolean)=>void;
   wallCandidates:readonly WallCandidate[];
+  roomSuggestions:readonly RoomSuggestion[];chosenSuggestionIds:readonly string[];
   measurePoints:Point[];onMeasurePoint:(point:Point)=>void;
   selectedRoom:string|null;selectedWall:string|null;selectedOpening:string|null;selectedFurniture:string|null;selectedStair:string|null;selectedVertex:string|null;
   onSelectRoom:(id:string|null)=>void;onSelectWall:(id:string|null)=>void;onSelectOpening:(id:string|null)=>void;onSelectFurniture:(id:string|null)=>void;onSelectStair:(id:string|null)=>void;onSelectVertex:(id:string|null)=>void;
@@ -39,7 +41,7 @@ type Drag={kind:'room'|'vertex'|'opening'|'furniture'|'stair'|'tap'|'pan'|'resiz
   corner?:FurnitureCorner;edge?:RoomEdge};
 type Gesture={distance:number;center:Point};
 export function PlanEditor({floor,tool,snapStep,onSnapChange,magneticSnap,onMagneticSnapChange,measurePoints,onMeasurePoint,selectedRoom,selectedWall,selectedOpening,selectedFurniture,selectedStair,selectedVertex,
-  onSelectRoom,onSelectWall,onSelectOpening,onSelectFurniture,onSelectStair,onSelectVertex,onAddRoom,onMoveVertex,onAddOpening,onMoveOpening,onAddStair,onMoveStair,onAddFurniture,onMoveFurniture,onResizeFurniture,onResizeRoom,onMoveSharedWall,calibrationPoints,onCalibrationPoint,wallCandidates}:Props){
+  onSelectRoom,onSelectWall,onSelectOpening,onSelectFurniture,onSelectStair,onSelectVertex,onAddRoom,onMoveVertex,onAddOpening,onMoveOpening,onAddStair,onMoveStair,onAddFurniture,onMoveFurniture,onResizeFurniture,onResizeRoom,onMoveSharedWall,calibrationPoints,onCalibrationPoint,wallCandidates,roomSuggestions,chosenSuggestionIds}:Props){
   const svgRef=useRef<SVGSVGElement>(null),[drag,setDrag]=useState<Drag|null>(null);
   const [viewport,setViewport]=useState(initialView);
   const activePointers=useRef(new Map<number,Point>());
@@ -324,6 +326,21 @@ export function PlanEditor({floor,tool,snapStep,onSnapChange,magneticSnap,onMagn
         x1={candidate.start.x} y1={candidate.start.y}
         x2={candidate.end.x} y2={candidate.end.y}
         stroke="#14a8b7" strokeWidth=".052" strokeDasharray=".16,.07" />)}
+    </g>}
+    {image&&image.visible&&roomSuggestions.length>0&&<g data-testid="room-suggestion-overlay"
+      pointerEvents="none">
+      {roomSuggestions.map((proposal,index)=><g key={proposal.id}>
+        <rect data-testid="room-suggestion-rect" x={proposal.left} y={proposal.top}
+          width={proposal.right-proposal.left} height={proposal.bottom-proposal.top}
+          fill={chosenSuggestionIds.includes(proposal.id)?'#2bba87':'#cba052'}
+          fillOpacity={chosenSuggestionIds.includes(proposal.id)?'.24':'.10'}
+          stroke={chosenSuggestionIds.includes(proposal.id)?'#21875e':'#d98e21'}
+          strokeWidth=".055" strokeDasharray=".18,.10"/>
+        <text x={(proposal.left+proposal.right)/2} y={(proposal.top+proposal.bottom)/2}
+          fontSize=".24" fontWeight="700" textAnchor="middle" fill="#7e4f12">
+          候補{index+1}
+        </text>
+      </g>)}
     </g>}
     {floor.rooms.map(room=>{
       const poly=roomPolygon(floor,room);if(poly.some(p=>!Number.isFinite(p.x)))return null;
