@@ -101,3 +101,52 @@ test('two-finger pinch zoom is not interpreted as placing an item',async({page,b
   expect(await page.locator('[data-furniture-id]').count()).toBe(originalFurniture);
   await session.detach();
 });
+
+test('import underlay, calibrate from two image landmarks, and restore original via undo',async({page})=>{
+  await page.goto('./');
+  await openJunctionDemo(page);
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  const png=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');canvas.width=600;canvas.height=400;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,600,400);
+    ctx.strokeStyle='#333333';ctx.lineWidth=6;
+    ctx.strokeRect(35,35,530,330);
+    ctx.beginPath();ctx.moveTo(300,35);ctx.lineTo(300,365);ctx.stroke();
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByTestId('reference-upload').setInputFiles({
+    name:'room-plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')
+  });
+  const image=page.getByTestId('plan-reference-image');
+  await expect(image).toBeVisible();
+  const startingWidth=Number(await image.getAttribute('width'));
+  const bounds=await image.evaluate(element=>{
+    const img=element as SVGImageElement;
+    const svg=img.ownerSVGElement!;
+    const matrix=svg.getScreenCTM()!;
+    const x=Number(img.getAttribute('x')),y=Number(img.getAttribute('y'));
+    const width=Number(img.getAttribute('width')),height=Number(img.getAttribute('height'));
+    const first=svg.createSVGPoint();first.x=x+width*.20;first.y=y+height*.5;
+    const second=svg.createSVGPoint();second.x=x+width*.80;second.y=y+height*.5;
+    const a=first.matrixTransform(matrix),b=second.matrixTransform(matrix);
+    return {ax:a.x,ay:a.y,bx:b.x,by:b.y};
+  });
+  await page.mouse.click(bounds.ax,bounds.ay);
+  await page.mouse.click(bounds.bx,bounds.by);
+  await expect(page.getByTestId('calibration-progress')).toContainText('2/2点');
+  await page.getByTestId('reference-distance').fill('2');
+  await page.getByRole('button',{name:'この距離で縮尺を確定'}).click();
+  await expect.poll(async()=>Number(await image.getAttribute('width'))).not.toBe(startingWidth);
+  const changedWidth=Number(await image.getAttribute('width'));
+  await page.getByRole('button',{name:'パネルを閉じる',exact:true}).click();
+  await page.locator('.mobile-dock').getByRole('button',{name:'元に戻す'}).click();
+  await expect.poll(async()=>Number(await image.getAttribute('width'))).toBe(startingWidth);
+  await page.locator('.mobile-dock').getByRole('button',{name:'やり直し'}).click();
+  await expect.poll(async()=>Number(await image.getAttribute('width'))).toBe(changedWidth);
+  await page.locator('.mobile-dock').getByRole('button',{name:'下絵'}).click();
+  await page.getByLabel('下絵を表示する').uncheck();
+  await expect(image).toHaveCount(0);
+  await page.getByLabel('下絵を表示する').check();
+  await expect(image).toBeVisible();
+});
