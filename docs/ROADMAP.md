@@ -26,6 +26,7 @@
 - [x] Safe linked movement of straight internal partitions between rectangular rooms, with opening preservation and rollback
 - [x] Continuous T-junction partitions with three or more rectangular rooms, atomic rollback and demonstration floor
 - [ ] Partial-side T junctions and general non-rectangular wall editing
-- [ ] iPhone browser validation, touch edge cases and regression/screenshot tests
+- [x] Playwright mobile Chromium and WebKit E2E regression suite (layout, selection, sheets, zoom, linked wall drag, Undo/Redo, pinch)
+- [ ] Physical iPhone Safari verification and visual screenshot baselines
 - [x] Add optional stairs schema fields without breaking legacy single-floor projects
 - [ ] Schema migrations and robust diff/conflict UI
